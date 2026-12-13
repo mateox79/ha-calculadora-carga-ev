@@ -389,6 +389,9 @@ class CalculadoraCargaEV extends HTMLElement {
           background: var(--ev-sky);
         }
 
+        #sliderPrecio {
+          margin-bottom: 0;
+        }
         #sliderPrecio::-webkit-slider-thumb {
           background: var(--ev-amber);
         }
@@ -601,6 +604,13 @@ class CalculadoraCargaEV extends HTMLElement {
           outline: none;
           color: var(--ev-accent);
         }
+
+        /* Bloque de precio abajo del todo */
+        .price-wrap {
+          border-top: 1px solid var(--ev-line);
+          padding-top: 8px;
+          margin-top: 8px;
+        }
       </style>
 
       <ha-card>
@@ -647,22 +657,7 @@ class CalculadoraCargaEV extends HTMLElement {
           <input type="range" id="sliderObjetivo" min="0" max="100" step="1" value="${minStop}">
         </div>
 
-        <!-- 4. Precio de la energía y coste -->
-        <div class="section-tight">
-          <div class="row-top">
-            <span class="label-upper" style="padding-top: 4px;">Precio de la energía</span>
-            <div class="col-end">
-              <div class="price-edit-wrap">
-                <input type="number" id="inputPrecio" class="price-input" step="0.0001" min="0" value="${precioIni}">
-                <span id="unidadMonedaInput" class="unit-amber">${moneda}/kWh</span>
-              </div>
-              <span id="valCosteTotal" class="cost-inline">0.00 ${moneda}</span>
-            </div>
-          </div>
-          <input type="range" id="sliderPrecio" min="0" max="0.50" step="0.01" value="${Math.min(0.5, Math.max(0, precioIni))}">
-        </div>
-
-        <!-- 5. Intensidad y potencia -->
+        <!-- 4. Intensidad y potencia -->
         <div>
           <div class="row-between">
             <span class="label-upper">
@@ -689,7 +684,7 @@ class CalculadoraCargaEV extends HTMLElement {
           </div>
         </div>
 
-        <!-- 6. Tiempo de carga -->
+        <!-- 5. Tiempo de carga -->
         <div class="time-block">
           <h2 class="time-title">Tiempo de carga</h2>
 
@@ -710,7 +705,7 @@ class CalculadoraCargaEV extends HTMLElement {
           </div>
         </div>
 
-        <!-- 7. Planificador horario -->
+        <!-- 6. Planificador horario -->
         <div class="planner-wrap">
           <div class="tabs">
             <button id="btnTabFin" class="tab activa" type="button">A qué hora termina</button>
@@ -740,6 +735,21 @@ class CalculadoraCargaEV extends HTMLElement {
               <input type="time" id="inputHoraFin" class="text-right" value="${horaInicial}">
             </div>
           </div>
+        </div>
+
+        <!-- 7. Precio de la energía y coste (abajo del todo) -->
+        <div class="price-wrap">
+          <div class="row-top">
+            <span class="label-upper" style="padding-top: 4px;">Precio de la energía</span>
+            <div class="col-end">
+              <div class="price-edit-wrap">
+                <input type="number" id="inputPrecio" class="price-input" step="0.0001" min="0" value="${precioIni}">
+                <span id="unidadMonedaInput" class="unit-amber">${moneda}/kWh</span>
+              </div>
+              <span id="valCosteTotal" class="cost-inline">0.00 ${moneda}</span>
+            </div>
+          </div>
+          <input type="range" id="sliderPrecio" min="0" max="0.50" step="0.01" value="${Math.min(0.5, Math.max(0, precioIni))}">
         </div>
       </ha-card>
     `;
