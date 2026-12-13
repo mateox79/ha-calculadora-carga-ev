@@ -1,77 +1,70 @@
 blueprint:
-  name: Parar carga EV al alcanzar porcentaje objetivo
-  description: >-
-    Detiene automáticamente el cargador del vehículo eléctrico cuando el nivel de batería
-    alcanza el porcentaje definido en la tarjeta Calculadora Carga EV (excepto al 100%,
-    para permitir que termine solo y balancee celdas).
+  name: "Parar carga EV al alcanzar porcentaje objetivo"
+  description: "Apaga automáticamente el interruptor del cargador cuando la batería del vehículo alcanza el porcentaje configurado (excepto si está al 100% para permitir el balanceo de celdas)."
   domain: automation
-  source_url: https://github.com/mateox79/ha-calculadora-carga-ev/blob/main/blueprints/automation/parar_carga_ev.yaml
   input:
     battery_entity:
-      name: Sensor de batería del coche (%)
-      description: Entidad que indica el porcentaje actual de batería del vehículo.
+      name: "Sensor de batería del coche (%)"
+      description: "Entidad que indica el porcentaje actual de batería del vehículo."
       selector:
         entity:
           domain:
             - sensor
             - number
+            - input_number
     stop_soc_entity:
-      name: Objetivo de parada (input_number)
-      description: Ayudante numérico (80-100%) vinculado al control superior de la tarjeta.
+      name: "Objetivo de parada (input_number)"
+      description: "Ayudante numérico (80-100%) vinculado al deslizador superior de la tarjeta."
       selector:
         entity:
           domain:
             - input_number
             - number
     charger_switch:
-      name: Interruptor del cargador
-      description: Interruptor o relé que inicia/detiene la carga del vehículo.
+      name: "Interruptor del cargador"
+      description: "Switch o input_boolean que corta o activa la carga del vehículo."
       selector:
         entity:
           domain:
             - switch
             - input_boolean
     notify_service:
-      name: Servicio de notificación móvil (opcional)
-      description: Ejemplo: notify.mobile_app_tu_movil (déjalo vacío si no quieres notificación).
+      name: "Servicio de notificación móvil (opcional)"
+      description: "Ejemplo: notify.mobile_app_tu_movil (déjalo vacío si no quieres notificación)."
       default: ""
       selector:
-        text:
+        text: {}
 
 mode: single
 
-trigger_variables:
-  bat_ent: !input battery_entity
-  obj_ent: !input stop_soc_entity
-
 variables:
-  bat_ent: !input battery_entity
-  obj_ent: !input stop_soc_entity
-  notify_svc: !input notify_service
+  var_battery: !input battery_entity
+  var_target: !input stop_soc_entity
+  var_switch: !input charger_switch
+  var_notify: !input notify_service
 
-triggers:
-  - trigger: template
-    value_template: >-
-      {% set bat = states(bat_ent) | float(-1) %}
-      {% set obj = states(obj_ent) | float(101) %}
-      {{ bat >= 0 and obj < 100 and bat >= obj }}
+trigger:
+  - platform: state
+    entity_id: !input battery_entity
+  - platform: state
+    entity_id: !input stop_soc_entity
 
-conditions:
-  - condition: state
-    entity_id: !input charger_switch
-    state: "on"
+condition:
+  - condition: template
+    value_template: >
+      {% set bat = states(var_battery) | float(-1) %}
+      {% set obj = states(var_target) | float(100) %}
+      {{ is_state(var_switch, 'on') and bat >= 0 and obj < 100 and bat >= obj }}
 
-actions:
-  - action: homeassistant.turn_off
+action:
+  - service: homeassistant.turn_off
     target:
       entity_id: !input charger_switch
   - if:
       - condition: template
-        value_template: "{{ notify_svc | trim | length > 0 }}"
+        value_template: "{{ var_notify | string | trim != '' }}"
     then:
-      - action: "{{ notify_svc | trim }}"
+      - service: "{{ var_notify | string | trim }}"
         data:
           title: "Carga EV completada"
-          message: >-
-            Batería al {{ states(bat_ent) }}% (objetivo {{ states(obj_ent) | int }}%).
-            Cargador detenido automáticamente.
+          message: "Batería al {{ states(var_battery) }}% (objetivo {{ states(var_target) | int }}%). Cargador detenido automáticamente."
