@@ -2,6 +2,9 @@
 
 Tarjeta personalizada para calcular tiempo, potencia y horas de inicio/fin de carga de vehículo eléctrico con control del límite de parada (`input_number`).
 
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mateox79&repository=ha-calculadora-carga-ev&category=plugin)
+
+
 ## Instalación con HACS
 
 1. Abre **HACS > Frontend** en Home Assistant.
