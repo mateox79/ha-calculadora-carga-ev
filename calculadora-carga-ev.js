@@ -1,10 +1,28 @@
+const EV_CARD_DEFAULTS = {
+  battery_entity: '',
+  current_entity: '',
+  stop_soc_entity: '',
+  charger_switch: '',
+  price_entity: '',
+  fixed_price: 0.15,
+  currency: '€',
+  battery_capacity: 60.0,
+  voltage: 230,
+  efficiency: 0.90,
+  balance_minutes: 10,
+  min_stop_soc: 80,
+  min_current: 6,
+  max_current: 32,
+  default_current: 10,
+};
+
 class CalculadoraCargaEV extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
     this._initialized = false;
     this._hass = null;
-    this._config = {};
+    this._config = { ...EV_CARD_DEFAULTS };
 
     this._minutosTotales = 0;
     this._tabActiva = 'fin';
@@ -13,36 +31,38 @@ class CalculadoraCargaEV extends HTMLElement {
     this._primeraLecturaParo = true;
     this._batTocado = false;
     this._ampTocado = false;
+    this._precioTocado = false;
+  }
+
+  static getConfigElement() {
+    return document.createElement('calculadora-carga-ev-editor');
   }
 
   static getStubConfig() {
     return {
-      battery_entity: 'sensor.heidi_nivel_de_bateria',
-      current_entity: 'number.cargadorve_local_charge_current',
-      stop_soc_entity: 'input_number.cargador_ve_objetivo',
-      charger_switch: 'switch.cargador_ve_switch',
-      battery_capacity: 68.8,
+      battery_capacity: 60.0,
       voltage: 230,
       efficiency: 0.90,
       balance_minutes: 10,
+      fixed_price: 0.15,
+      currency: '€',
+      min_stop_soc: 80,
+      min_current: 6,
+      max_current: 32,
+      default_current: 10,
     };
   }
 
   setConfig(config) {
-    this._config = {
-      battery_entity: 'sensor.heidi_nivel_de_bateria',
-      current_entity: 'number.cargadorve_local_charge_current',
-      stop_soc_entity: 'input_number.cargador_ve_objetivo',
-      charger_switch: 'switch.cargador_ve_switch',
-      battery_capacity: 68.8,
-      voltage: 230,
-      efficiency: 0.90,
-      balance_minutes: 10,
-      default_current: 10,
-      ...config,
-    };
+    const clean = Object.fromEntries(
+      Object.entries(config || {}).filter(([, v]) => v !== undefined)
+    );
+    this._config = { ...EV_CARD_DEFAULTS, ...clean };
+    this._precioTocado = false;
+    this._primeraLecturaParo = true;
 
     if (this._initialized) {
+      this._aplicarLimitesConfig();
       this._calcularTodo();
       this._actualizarDesdeHass();
     }
@@ -58,7 +78,7 @@ class CalculadoraCargaEV extends HTMLElement {
   }
 
   getCardSize() {
-    return 7;
+    return 8;
   }
 
   _dos(n) {
@@ -67,14 +87,31 @@ class CalculadoraCargaEV extends HTMLElement {
   }
 
   _numeroValido(estadoStr) {
-    if (!estadoStr || estadoStr === 'unavailable' || estadoStr === 'unknown') return null;
-    const n = parseFloat(estadoStr);
+    if (estadoStr === null || estadoStr === undefined) return null;
+    const str = String(estadoStr).trim();
+    if (!str || str === 'unavailable' || str === 'unknown') return null;
+    const n = parseFloat(str);
     return Number.isNaN(n) ? null : n;
+  }
+
+  _aplicarLimitesConfig() {
+    const e = this._els;
+    if (!e) return;
+
+    const minStop = Math.max(50, Math.min(95, Number(this._config.min_stop_soc) || 80));
+    e.sliderParo.min = minStop;
+    e.labelMinParo.textContent = `${minStop}\%`; if (parseInt(e.sliderParo.value, 10) < minStop) { e.sliderParo.value = minStop; e.valParo.textContent = minStop; }  const minAmp = Math.max(1, Number(this._config.min_current) \vert{}\vert{} 6); const maxAmp = Math.max(minAmp + 1, Number(this._config.max_current) \vert{}\vert{} 32); e.sliderAmperios.min = minAmp; e.sliderAmperios.max = maxAmp;  if (!this._ampTocado) { const defAmp = Math.max(minAmp, Math.min(maxAmp, Number(this._config.default_current) \vert{}\vert{} 10)); e.sliderAmperios.value = defAmp; }  if (!this._precioTocado) { const fijo = Number(this._config.fixed_price); e.inputPrecio.value = Number.isNaN(fijo) ? '0.15' : String(fijo); }  e.unidadMonedaInput.textContent = `${this._config.currency || '€'}/kWh`;
   }
 
   _render() {
     const ahora = new Date();
     const horaInicial = `${this._dos(ahora.getHours())}:${this._dos(ahora.getMinutes())}`;
+    const minStop = Math.max(50, Math.min(95, Number(this._config.min_stop_soc) || 80));
+    const minAmp = Math.max(1, Number(this._config.min_current) || 6);
+    const maxAmp = Math.max(minAmp + 1, Number(this._config.max_current) || 32);
+    const defAmp = Math.max(minAmp, Math.min(maxAmp, Number(this._config.default_current) || 10));
+    const precioIni = Number.isNaN(Number(this._config.fixed_price)) ? 0.15 : Number(this._config.fixed_price);
+    const moneda = this._config.currency || '€';
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -229,7 +266,7 @@ class CalculadoraCargaEV extends HTMLElement {
           font-weight: 700;
           padding: 8px 12px;
           border-radius: 8px;
-          margin-top: 8px;
+          margin-top: 10px;
         }
 
         .aviso.flex-center {
@@ -323,7 +360,7 @@ class CalculadoraCargaEV extends HTMLElement {
         .text-right { text-align: right; }
         .text-left { text-align: left; }
 
-        /* Tiempo de carga */
+        /* Tiempo de carga y coste */
         .time-title {
           font-size: 12px;
           font-weight: 700;
@@ -359,6 +396,81 @@ class CalculadoraCargaEV extends HTMLElement {
           color: var(--ev-mute);
           font-weight: 600;
           padding: 8px 0;
+        }
+
+        .cost-grid {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 8px;
+          background: var(--ev-inset);
+          border: 1px solid var(--ev-line);
+          border-radius: 12px;
+          padding: 10px 8px;
+          margin-top: 12px;
+          text-align: center;
+        }
+
+        .cost-item {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .cost-item + .cost-item {
+          border-left: 1px solid var(--ev-line);
+        }
+
+        .cost-label {
+          font-size: 10px;
+          font-weight: 700;
+          text-transform: uppercase;
+          color: var(--ev-mute);
+          letter-spacing: 0.03em;
+          margin-bottom: 3px;
+        }
+
+        .cost-val {
+          font-size: 14px;
+          font-weight: 700;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          color: var(--ev-ink);
+        }
+
+        .cost-val.accent {
+          color: var(--ev-accent);
+          font-size: 15px;
+        }
+
+        .price-input-wrap {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 2px;
+        }
+
+        .price-input {
+          width: 58px;
+          background: var(--ev-card);
+          border: 1px solid var(--ev-line);
+          border-radius: 6px;
+          color: var(--ev-ink);
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 13px;
+          font-weight: 700;
+          text-align: center;
+          padding: 2px 4px;
+        }
+
+        .price-input:focus {
+          outline: none;
+          border-color: var(--ev-accent);
+        }
+
+        .price-unit {
+          font-size: 10px;
+          color: var(--ev-mute);
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         }
 
         /* Pestañas y planificador */
@@ -438,480 +550,4 @@ class CalculadoraCargaEV extends HTMLElement {
           font-size: 10px;
           font-weight: 700;
           text-transform: uppercase;
-          color: var(--ev-mute);
-          letter-spacing: 0.05em;
-          margin-top: 4px;
-        }
-
-        input[type="time"] {
-          width: 100%;
-          background: transparent;
-          border: none;
-          font-size: 20px;
-          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-          color: var(--ev-ink);
-          color-scheme: light dark;
-          padding: 0;
-        }
-
-        input[type="time"]:focus {
-          outline: none;
-          color: var(--ev-accent);
-        }
-      </style>
-
-      <div class="wrapper">
-        <!-- 1. Límite de parada en HA -->
-        <ha-card>
-          <div class="top-bar sky"></div>
-          <div class="row-between">
-            <div class="col">
-              <span class="label-upper">Parar la carga al llegar a</span>
-              <span id="estadoCarga" class="sub-status">Leyendo cargador…</span>
-            </div>
-            <div class="val-big sky">
-              <span id="valParo">80</span><span class="unit-sm">%</span>
-            </div>
-          </div>
-          <input type="range" id="sliderParo" min="80" max="100" step="1" value="80">
-          <div class="range-limits"><span>80%</span><span>100%</span></div>
-          <p id="msgParo" class="msg-mono"></p>
-          <p id="notaParo" class="aviso hidden"></p>
-        </ha-card>
-
-        <!-- 2. Sliders de simulación / estado -->
-        <ha-card>
-          <div class="mb-3">
-            <div class="row-between">
-              <span class="label-upper">Batería Actual</span>
-              <div class="col-end">
-                <div class="val-big"><span id="valActual">20</span><span class="unit-sm">%</span></div>
-                <span id="kwhActual" class="kwh-sub"></span>
-              </div>
-            </div>
-            <input type="range" id="sliderActual" min="0" max="100" step="1" value="20">
-          </div>
-
-          <div class="mb-3">
-            <div class="row-between">
-              <span class="label-upper">Objetivo de Carga</span>
-              <div class="col-end">
-                <div class="val-big sky"><span id="valObjetivo">80</span><span class="unit-sm">%</span></div>
-                <span class="kwh-sub"><span id="kwhObjetivo"></span><span id="kwhFalta" class="kwh-diff"></span></span>
-              </div>
-            </div>
-            <input type="range" id="sliderObjetivo" min="0" max="100" step="1" value="80">
-          </div>
-
-          <div class="divider-top">
-            <div class="row-between">
-              <span class="label-upper">
-                <svg width="16" height="16" style="color: var(--ev-accent)" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.381z" clip-rule="evenodd" />
-                </svg>
-                Intensidad
-              </span>
-              <div class="val-big">
-                <span id="valAmperios">10</span><span class="unit-accent">A</span>
-              </div>
-            </div>
-            <input type="range" id="sliderAmperios" min="6" max="32" step="1" value="10">
-
-            <div class="power-box">
-              <div class="col">
-                <span class="mute">Potencia de red</span>
-                <span class="bold-ink"><span id="valKwRed">2.30</span> kW</span>
-              </div>
-              <div class="col text-right">
-                <span class="mute">En batería (-10%)</span>
-                <span class="bold-accent"><span id="valKwBat">2.07</span> kW</span>
-              </div>
-            </div>
-          </div>
-        </ha-card>
-
-        <!-- 3. Tiempo estimado -->
-        <ha-card class="center">
-          <div class="top-bar accent"></div>
-          <h2 class="time-title">Tiempo de carga</h2>
-
-          <div id="contenedorTiempo" class="time-display">
-            <span id="tiempoHoras" class="time-num">00</span>
-            <span class="time-unit mr-2">h</span>
-            <span id="tiempoMinutos" class="time-num">00</span>
-            <span class="time-unit">m</span>
-          </div>
-
-          <div id="msgNoCarga" class="no-charge hidden">No es necesario cargar</div>
-
-          <div id="avisoBalanceo" class="aviso flex-center hidden">
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
-            </svg>
-            <span>Incluye +10 min por balanceo de celdas</span>
-          </div>
-        </ha-card>
-
-        <!-- 4. Planificador horario -->
-        <ha-card class="compact">
-          <div class="tabs">
-            <button id="btnTabFin" class="tab activa" type="button">A qué hora termina</button>
-            <button id="btnTabInicio" class="tab" type="button">A qué hora empiezo</button>
-          </div>
-
-          <div id="panelFin" class="planner-panel">
-            <div class="planner-col-left">
-              <label class="mini-label" for="inputHoraInicio">Si enchufo a las:</label>
-              <input type="time" id="inputHoraInicio" value="${horaInicial}">
-            </div>
-            <div class="planner-col-right text-right">
-              <span class="mini-label">Termina a las:</span>
-              <div id="resultadoFin" class="result-hour">--:--</div>
-              <div id="diaFin" class="day-badge">Mismo día</div>
-            </div>
-          </div>
-
-          <div id="panelInicio" class="planner-panel hidden">
-            <div class="planner-col-left text-left">
-              <span class="mini-label">Enchufar a las:</span>
-              <div id="resultadoInicio" class="result-hour">--:--</div>
-              <div id="diaInicio" class="day-badge">Mismo día</div>
-            </div>
-            <div class="planner-col-right text-right">
-              <label class="mini-label" for="inputHoraFin">Si termina a las:</label>
-              <input type="time" id="inputHoraFin" class="text-right" value="${horaInicial}">
-            </div>
-          </div>
-        </ha-card>
-      </div>
-    `;
-
-    this._cacheElements();
-    this._bindEvents();
-    this._els.sliderAmperios.value = this._config.default_current;
-    this._calcularTodo();
-  }
-
-  _cacheElements() {
-    const $ = (id) => this.shadowRoot.getElementById(id);
-    this._els = {
-      sliderParo: $('sliderParo'),
-      valParo: $('valParo'),
-      estadoCarga: $('estadoCarga'),
-      msgParo: $('msgParo'),
-      notaParo: $('notaParo'),
-
-      sliderActual: $('sliderActual'),
-      sliderObjetivo: $('sliderObjetivo'),
-      sliderAmperios: $('sliderAmperios'),
-
-      valActual: $('valActual'),
-      valObjetivo: $('valObjetivo'),
-      kwhActual: $('kwhActual'),
-      kwhObjetivo: $('kwhObjetivo'),
-      kwhFalta: $('kwhFalta'),
-      valAmperios: $('valAmperios'),
-      valKwRed: $('valKwRed'),
-      valKwBat: $('valKwBat'),
-
-      contenedorTiempo: $('contenedorTiempo'),
-      tiempoHoras: $('tiempoHoras'),
-      tiempoMinutos: $('tiempoMinutos'),
-      msgNoCarga: $('msgNoCarga'),
-      avisoBalanceo: $('avisoBalanceo'),
-
-      btnTabFin: $('btnTabFin'),
-      btnTabInicio: $('btnTabInicio'),
-      panelFin: $('panelFin'),
-      panelInicio: $('panelInicio'),
-      inputHoraInicio: $('inputHoraInicio'),
-      resultadoFin: $('resultadoFin'),
-      diaFin: $('diaFin'),
-      inputHoraFin: $('inputHoraFin'),
-      resultadoInicio: $('resultadoInicio'),
-      diaInicio: $('diaInicio'),
-    };
-  }
-
-  _bindEvents() {
-    const e = this._els;
-
-    // Batería actual
-    const onActual = () => {
-      this._batTocado = true;
-      this._calcularTodo();
-      this._actualizarNotaParo();
-    };
-    e.sliderActual.addEventListener('input', onActual);
-    e.sliderActual.addEventListener('change', onActual);
-
-    // Objetivo
-    const onObj = () => this._calcularTodo();
-    e.sliderObjetivo.addEventListener('input', onObj);
-    e.sliderObjetivo.addEventListener('change', onObj);
-
-    // Amperios
-    const onAmp = () => {
-      this._ampTocado = true;
-      this._calcularTodo();
-    };
-    e.sliderAmperios.addEventListener('input', onAmp);
-    e.sliderAmperios.addEventListener('change', onAmp);
-
-    // Límite de parada en HA
-    e.sliderParo.addEventListener('input', () => {
-      this._arrastrandoParo = true;
-      this._aplicarParoUI(parseInt(e.sliderParo.value, 10));
-    });
-    e.sliderParo.addEventListener('change', () => {
-      this._arrastrandoParo = false;
-      this._guardarParoHA(parseInt(e.sliderParo.value, 10));
-    });
-
-    // Planificador horario
-    e.inputHoraInicio.addEventListener('input', () => this._actualizarPlanificador());
-    e.inputHoraInicio.addEventListener('change', () => this._actualizarPlanificador());
-    e.inputHoraFin.addEventListener('input', () => this._actualizarPlanificador());
-    e.inputHoraFin.addEventListener('change', () => this._actualizarPlanificador());
-
-    e.btnTabFin.addEventListener('click', () => this._cambiarTab('fin'));
-    e.btnTabInicio.addEventListener('click', () => this._cambiarTab('inicio'));
-  }
-
-  _aplicarParoUI(n) {
-    const e = this._els;
-    e.sliderParo.value = n;
-    e.valParo.textContent = n;
-    e.sliderObjetivo.value = n;
-    this._calcularTodo();
-    this._actualizarNotaParo();
-  }
-
-  _actualizarNotaParo() {
-    const e = this._els;
-    const n = parseInt(e.sliderParo.value, 10);
-    const bat = parseInt(e.sliderActual.value, 10);
-    let texto = '';
-
-    if (n >= 100) {
-      texto = 'Al 100% no se para: la carga termina sola y balancea.';
-    } else if (n <= bat) {
-      texto = `El objetivo no supera la batería actual (${bat}%): la carga no se parará.`;
-    }
-
-    e.notaParo.textContent = texto;
-    e.notaParo.classList.toggle('hidden', !texto);
-  }
-
-  _guardarParoHA(valor) {
-    const e = this._els;
-    if (!this._hass) {
-      e.msgParo.textContent = 'Sin conexión con Home Assistant.';
-      return;
-    }
-
-    this._bloqueoParoHasta = Date.now() + 4000;
-    this._hass
-      .callService('input_number', 'set_value', {
-        entity_id: this._config.stop_soc_entity,
-        value: valor,
-      })
-      .then(() => {
-        e.msgParo.textContent = `Guardado: parará al ${valor}%`;
-      })
-      .catch((err) => {
-        e.msgParo.textContent = `No se pudo guardar (${err?.message || 'error'})`;
-      });
-  }
-
-  _actualizarDesdeHass() {
-    if (!this._hass || !this._hass.states || !this._els) return;
-    const states = this._hass.states;
-    const e = this._els;
-
-    // 1. Estado del interruptor del cargador
-    const sw = states[this._config.charger_switch];
-    if (sw) {
-      if (sw.state === 'on') e.estadoCarga.textContent = 'Carga encendida';
-      else if (sw.state === 'off') e.estadoCarga.textContent = 'Carga apagada';
-      else e.estadoCarga.textContent = `Cargador: ${sw.state}`;
-    } else {
-      e.estadoCarga.textContent = 'Cargador: sin entidad';
-    }
-
-    // 2. Batería actual del coche
-    if (!this._batTocado) {
-      const batEnt = states[this._config.battery_entity];
-      const batVal = batEnt ? this._numeroValido(batEnt.state) : null;
-      if (batVal !== null && batVal >= 0 && batVal <= 100) {
-        const nivel = Math.round(batVal);
-        if (parseInt(e.sliderActual.value, 10) !== nivel) {
-          e.sliderActual.value = nivel;
-          if (parseInt(e.sliderObjetivo.value, 10) < nivel) {
-            e.sliderObjetivo.value = nivel;
-          }
-          this._calcularTodo();
-        }
-      }
-    }
-
-    // 3. Intensidad del cargador
-    if (!this._ampTocado) {
-      const ampEnt = states[this._config.current_entity];
-      const ampVal = ampEnt ? this._numeroValido(ampEnt.state) : null;
-      if (ampVal !== null) {
-        const min = parseInt(e.sliderAmperios.min, 10);
-        const max = parseInt(e.sliderAmperios.max, 10);
-        const amp = Math.max(min, Math.min(max, Math.round(ampVal)));
-        if (parseInt(e.sliderAmperios.value, 10) !== amp) {
-          e.sliderAmperios.value = amp;
-          this._calcularTodo();
-        }
-      }
-    }
-
-    // 4. Límite de parada (input_number)
-    if (!this._arrastrandoParo && Date.now() >= this._bloqueoParoHasta) {
-      const objEnt = states[this._config.stop_soc_entity];
-      const objVal = objEnt ? this._numeroValido(objEnt.state) : null;
-      if (objVal === null) {
-        e.msgParo.textContent = `No leo ${this._config.stop_soc_entity}. ¿Está creado (80–100)?`;
-      } else {
-        const n = Math.max(80, Math.min(100, Math.round(objVal)));
-        if (this._primeraLecturaParo || String(n) !== e.sliderParo.value) {
-          this._aplicarParoUI(n);
-        }
-        this._primeraLecturaParo = false;
-        if (e.msgParo.textContent.startsWith('No leo')) {
-          e.msgParo.textContent = '';
-        }
-      }
-    }
-
-    this._actualizarNotaParo();
-  }
-
-  _calcularTodo() {
-    const e = this._els;
-    const cap = Number(this._config.battery_capacity) || 68.8;
-    const volt = Number(this._config.voltage) || 230;
-    const eff = Number(this._config.efficiency) || 0.90;
-    const balMin = Number(this._config.balance_minutes) || 10;
-
-    const pctAct = parseInt(e.sliderActual.value, 10);
-    let pctObj = parseInt(e.sliderObjetivo.value, 10);
-    const amperios = parseInt(e.sliderAmperios.value, 10);
-
-    if (pctObj < pctAct) {
-      e.sliderObjetivo.value = pctAct;
-      pctObj = pctAct;
-    }
-
-    e.valActual.textContent = pctAct;
-    e.valObjetivo.textContent = pctObj;
-
-    const kwhAct = (pctAct / 100) * cap;
-    const kwhObj = (pctObj / 100) * cap;
-    const kwhDif = kwhObj - kwhAct;
-
-    e.kwhActual.textContent = `${kwhAct.toFixed(1)} kWh`;
-    e.kwhObjetivo.textContent = `${kwhObj.toFixed(1)} kWh`;
-    e.kwhFalta.textContent = kwhDif > 0.05 ? `(+${kwhDif.toFixed(1)})` : '';
-    e.valAmperios.textContent = amperios;
-
-    const kwRed = (amperios * volt) / 1000;
-    const kwBat = kwRed * eff;
-    e.valKwRed.textContent = kwRed.toFixed(2);
-    e.valKwBat.textContent = kwBat.toFixed(2);
-
-    const pctRestante = pctObj - pctAct;
-    this._minutosTotales = 0;
-
-    if (pctRestante > 0) {
-      e.contenedorTiempo.classList.remove('hidden');
-      e.msgNoCarga.classList.add('hidden');
-
-      const kwhNecesarios = (pctRestante / 100) * cap;
-      const horas = kwhNecesarios / kwBat;
-      this._minutosTotales = Math.round(horas * 60);
-
-      if (pctObj === 100) {
-        this._minutosTotales += balMin;
-        e.avisoBalanceo.classList.remove('hidden');
-      } else {
-        e.avisoBalanceo.classList.add('hidden');
-      }
-
-      e.tiempoHoras.textContent = this._dos(Math.floor(this._minutosTotales / 60));
-      e.tiempoMinutos.textContent = this._dos(this._minutosTotales % 60);
-    } else {
-      e.contenedorTiempo.classList.add('hidden');
-      e.msgNoCarga.classList.remove('hidden');
-      e.avisoBalanceo.classList.add('hidden');
-    }
-
-    this._actualizarPlanificador();
-  }
-
-  _diferenciaDias(fechaA, fechaB) {
-    const a = new Date(fechaA.getFullYear(), fechaA.getMonth(), fechaA.getDate());
-    const b = new Date(fechaB.getFullYear(), fechaB.getMonth(), fechaB.getDate());
-    return Math.round((b - a) / 86400000);
-  }
-
-  _actualizarPlanificador() {
-    const e = this._els;
-    if (this._minutosTotales === 0) {
-      e.resultadoFin.textContent = '--:--';
-      e.diaFin.textContent = '-';
-      e.resultadoInicio.textContent = '--:--';
-      e.diaInicio.textContent = '-';
-      return;
-    }
-
-    const base = new Date();
-
-    if (this._tabActiva === 'fin') {
-      if (!e.inputHoraInicio.value) return;
-      const [h, m] = e.inputHoraInicio.value.split(':').map(Number);
-      const inicio = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m, 0);
-      const fin = new Date(inicio.getTime() + this._minutosTotales * 60000);
-
-      e.resultadoFin.textContent = `${this._dos(fin.getHours())}:${this._dos(fin.getMinutes())}`;
-      const diff = this._diferenciaDias(inicio, fin);
-      e.diaFin.textContent = diff === 0 ? 'Mismo día' : diff === 1 ? 'Día siguiente' : `En ${diff} días`;
-    } else {
-      if (!e.inputHoraFin.value) return;
-      const [h, m] = e.inputHoraFin.value.split(':').map(Number);
-      const fin = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m, 0);
-      const inicio = new Date(fin.getTime() - this._minutosTotales * 60000);
-
-      e.resultadoInicio.textContent = `${this._dos(inicio.getHours())}:${this._dos(inicio.getMinutes())}`;
-      const diff = this._diferenciaDias(inicio, fin);
-      e.diaInicio.textContent = diff === 0 ? 'Mismo día' : diff === 1 ? 'Día anterior' : `Hace ${diff} días`;
-    }
-  }
-
-  _cambiarTab(tab) {
-    this._tabActiva = tab;
-    const esFin = tab === 'fin';
-    const e = this._els;
-
-    e.btnTabFin.classList.toggle('activa', esFin);
-    e.btnTabInicio.classList.toggle('activa', !esFin);
-    e.panelFin.classList.toggle('hidden', !esFin);
-    e.panelInicio.classList.toggle('hidden', esFin);
-
-    this._actualizarPlanificador();
-  }
-}
-
-customElements.define('calculadora-carga-ev', CalculadoraCargaEV);
-
-window.customCards = window.customCards || [];
-window.customCards.push({
-  type: 'calculadora-carga-ev',
-  name: 'Calculadora Carga EV',
-  description: 'Calculadora de tiempo, potencia y horario de carga para VE con control de límite en Home Assistant.',
-  preview: true,
-});
+          color: var(--ev-mute
