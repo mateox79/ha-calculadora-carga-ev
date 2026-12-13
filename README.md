@@ -33,7 +33,7 @@ Si quieres que Home Assistant detenga la carga al alcanzar el porcentaje selecci
 
 ```yaml
 type: custom:calculadora-carga-ev
-battery_entity: sensor.heidi_nivel_de_bateria
+battery_entity: sensor.deepal_nivel_de_bateria
 current_entity: number.cargadorve_local_charge_current
 stop_soc_entity: input_number.cargador_ve_objetivo
 charger_switch: switch.cargador_ve_switch
