@@ -21,7 +21,44 @@ Si quieres que Home Assistant detenga la carga al alcanzar el porcentaje selecci
 1. Crea un ayudante en **Ajustes > Dispositivos y servicios > Ayudantes > + Crear ayudante > Número**:
    - **Nombre:** `Cargador VE Objetivo` (`input_number.cargador_ve_objetivo`)
    - **Mínimo:** `80` · **Máximo:** `100` · **Paso:** `1` · **Unidad:** `%`
-2. Importa el Blueprint en 1 clic pulsando este botón:
+  
+
+puedes usar este código de ejemplo propio,  para la automatización en YAML O usar un plano (blueprint)
+
+```yaml
+alias: Cargador VE - parar al llegar al objetivo
+triggers:
+  - trigger: state
+    entity_id:
+      - sensor.deepal_nivel_de_bateria
+conditions:
+  - condition: state
+    entity_id: switch.cargador_ve_switch
+    state: 'on'
+  - condition: template
+    value_template: '{{ states(''input_number.cargador_ve_objetivo'') | float(100) < 100 }}'
+  - condition: template
+    value_template: >
+      {% set obj = states('input_number.cargador_ve_objetivo') | float(100) %}
+      {% set antes = trigger.from_state.state | float(-1) %} {% set ahora =
+      trigger.to_state.state | float(-1) %} {{ antes >= 0 and antes < obj <=
+      ahora }}
+actions:
+  - action: switch.turn_off
+    target:
+      entity_id: switch.cargador_ve_switch
+    data: {}
+  - action: notify.mobile_app_fold8
+    metadata: {}
+    data:
+      message: >-
+        Carga detenida al {{ trigger.to_state.state | float(0) | round(0) | int
+        }}%
+      title: Deepal S05
+mode: queued
+```
+   
+3. Importa el Blueprint en 1 clic pulsando este botón:
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fmateox79%2Fha-calculadora-carga-ev%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fparar_carga_ev.yaml)
 
