@@ -30,7 +30,7 @@ blueprint:
             - input_boolean
     notify_service:
       name: "Servicio de notificación móvil (opcional)"
-      description: "Ejemplo: notify.mobile_app_tu_movil (déjalo vacío si no quieres notificación)."
+      description: "Ej. notify.mobile_app_tu_movil (déjalo vacío si no quieres notificación)."
       default: ""
       selector:
         text: {}
