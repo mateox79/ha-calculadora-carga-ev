@@ -80,7 +80,7 @@ class CalculadoraCargaEV extends HTMLElement {
   }
 
   getCardSize() {
-    return this._config.show_stop_control === false ? 6 : 8;
+    return this._config.show_stop_control === false ? 5 : 6;
   }
 
   _dos(n) {
@@ -96,13 +96,20 @@ class CalculadoraCargaEV extends HTMLElement {
     return Number.isNaN(n) ? null : n;
   }
 
+  _sincronizarSliderPrecio(valor) {
+    const e = this._els;
+    if (!e || !e.sliderPrecio) return;
+    const clamped = Math.max(0, Math.min(0.5, Number(valor) || 0));
+    e.sliderPrecio.value = clamped;
+  }
+
   _aplicarLimitesConfig() {
     const e = this._els;
     if (!e) return;
 
     const mostrarParo = this._config.show_stop_control !== false;
-    if (e.cardParo) {
-      e.cardParo.classList.toggle('hidden', !mostrarParo);
+    if (e.seccionParo) {
+      e.seccionParo.classList.toggle('hidden', !mostrarParo);
     }
 
     const minStop = Math.max(50, Math.min(95, Number(this._config.min_stop_soc) || 80));
@@ -125,7 +132,9 @@ class CalculadoraCargaEV extends HTMLElement {
 
     if (!this._precioTocado) {
       const fijo = Number(this._config.fixed_price);
-      e.inputPrecio.value = Number.isNaN(fijo) ? '0.15' : String(fijo);
+      const precioVal = Number.isNaN(fijo) ? 0.15 : fijo;
+      e.inputPrecio.value = String(precioVal);
+      this._sincronizarSliderPrecio(precioVal);
     }
 
     e.unidadMonedaInput.textContent = `${this._config.currency || '€'}/kWh`;
@@ -146,14 +155,15 @@ class CalculadoraCargaEV extends HTMLElement {
       <style>
         :host {
           --ev-card: var(--card-background-color, #ffffff);
-          --ev-inset: var(--primary-background-color, #f3f4f6);
+          --ev-inset: var(--primary-background-color, #f4f5f7);
           --ev-line: var(--divider-color, #e5e7eb);
           --ev-ink: var(--primary-text-color, #111827);
           --ev-mute: var(--secondary-text-color, #6b7280);
           --ev-track: var(--divider-color, #d1d5db);
-          --ev-accent: var(--success-color, #16a34a);
-          --ev-sky: var(--info-color, #0284c7);
-          --ev-warn: var(--warning-color, #b45309);
+          --ev-accent: #16a34a;
+          --ev-sky: #0284c7;
+          --ev-amber: #ea580c;
+          --ev-warn: #b45309;
           display: block;
           font-family: var(--paper-font-body1_-_font-family, system-ui, -apple-system, sans-serif);
           color: var(--ev-ink);
@@ -164,27 +174,13 @@ class CalculadoraCargaEV extends HTMLElement {
           box-sizing: border-box;
         }
 
-        .wrapper {
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-
         ha-card {
           background: var(--ev-card);
           border-radius: var(--ha-card-border-radius, 16px);
           border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--ev-line));
-          padding: 16px;
+          padding: 14px 14px 12px 14px;
           position: relative;
           overflow: hidden;
-        }
-
-        ha-card.compact {
-          padding: 12px;
-        }
-
-        ha-card.center {
-          text-align: center;
         }
 
         .top-bar {
@@ -193,16 +189,31 @@ class CalculadoraCargaEV extends HTMLElement {
           left: 0;
           width: 100%;
           height: 4px;
+          background: var(--ev-accent);
         }
 
-        .top-bar.sky { background: var(--ev-sky); }
-        .top-bar.accent { background: var(--ev-accent); }
+        .section {
+          padding-bottom: 8px;
+          margin-bottom: 8px;
+          border-bottom: 1px solid var(--ev-line);
+        }
+
+        .section-tight {
+          margin-bottom: 6px;
+        }
 
         .row-between {
           display: flex;
           justify-content: space-between;
-          align-items: flex-end;
-          margin-bottom: 4px;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .row-top {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 8px;
         }
 
         .col {
@@ -214,11 +225,11 @@ class CalculadoraCargaEV extends HTMLElement {
           display: flex;
           flex-direction: column;
           align-items: flex-end;
-          line-height: 1.2;
+          line-height: 1.15;
         }
 
         .label-upper {
-          font-size: 12px;
+          font-size: 11px;
           font-weight: 700;
           color: var(--ev-mute);
           text-transform: uppercase;
@@ -229,57 +240,72 @@ class CalculadoraCargaEV extends HTMLElement {
         }
 
         .sub-status {
-          font-size: 12px;
+          font-size: 11px;
           color: var(--ev-mute);
-          margin-top: 4px;
+          margin-top: 2px;
         }
 
         .val-big {
-          font-size: 24px;
-          font-weight: 700;
+          font-size: 20px;
+          font-weight: 800;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           color: var(--ev-ink);
+          line-height: 1.1;
         }
 
         .val-big.sky { color: var(--ev-sky); }
+        .val-big.amber { color: var(--ev-amber); }
 
         .unit-sm {
-          font-size: 14px;
+          font-size: 12px;
+          font-weight: 600;
           color: var(--ev-mute);
           margin-left: 2px;
         }
 
-        .unit-accent {
-          font-size: 14px;
-          color: var(--ev-accent);
+        .unit-amber {
+          font-size: 12px;
+          font-weight: 600;
+          color: var(--ev-amber);
           margin-left: 2px;
         }
 
         .kwh-sub {
-          font-size: 12px;
-          font-weight: 400;
+          font-size: 11px;
+          font-weight: 500;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           color: var(--ev-mute);
+          margin-top: 2px;
         }
 
         .kwh-diff {
           color: var(--ev-accent);
           font-weight: 700;
-          margin-left: 4px;
+          margin-left: 3px;
+        }
+
+        .cost-inline {
+          font-size: 12px;
+          font-weight: 800;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          color: var(--ev-accent);
+          margin-top: 2px;
         }
 
         .range-limits {
           display: flex;
           justify-content: space-between;
-          font-size: 12px;
+          font-size: 10px;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           color: var(--ev-mute);
+          margin-top: -2px;
         }
 
         .msg-mono {
-          font-size: 12px;
+          font-size: 11px;
           color: var(--ev-mute);
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-          margin: 6px 0 0 0;
+          margin: 4px 0 0 0;
           word-break: break-word;
         }
 
@@ -289,234 +315,208 @@ class CalculadoraCargaEV extends HTMLElement {
 
         .aviso {
           color: var(--ev-warn);
-          background: color-mix(in srgb, var(--ev-warn) 12%, transparent);
-          border: 1px solid color-mix(in srgb, var(--ev-warn) 30%, transparent);
-          font-size: 12px;
+          background: color-mix(in srgb, #f59e0b 14%, transparent);
+          border: 1px solid color-mix(in srgb, #f59e0b 35%, transparent);
+          font-size: 11px;
           font-weight: 700;
-          padding: 8px 12px;
+          padding: 6px 10px;
           border-radius: 8px;
-          margin-top: 10px;
+          margin-top: 6px;
         }
 
         .aviso.flex-center {
           display: flex;
           align-items: center;
           justify-content: center;
-          gap: 6px;
+          gap: 5px;
         }
 
         .hidden {
           display: none !important;
         }
 
-        .mb-3 { margin-bottom: 12px; }
-
-        .divider-top {
-          padding-top: 12px;
-          border-top: 1px solid var(--ev-line);
-        }
-
-        /* Sliders */
+        /* Sliders compactos */
         input[type=range] {
           -webkit-appearance: none;
           appearance: none;
           width: 100%;
           background: transparent;
-          margin: 8px 0;
+          margin: 5px 0;
+          height: 20px;
         }
         input[type=range]:focus { outline: none; }
         input[type=range]::-webkit-slider-runnable-track {
           width: 100%;
-          height: 8px;
+          height: 6px;
           cursor: pointer;
           background: var(--ev-track);
           border-radius: 9999px;
         }
         input[type=range]::-moz-range-track {
           width: 100%;
-          height: 8px;
+          height: 6px;
           cursor: pointer;
           background: var(--ev-track);
           border-radius: 9999px;
         }
         input[type=range]::-webkit-slider-thumb {
           -webkit-appearance: none;
-          height: 28px;
-          width: 28px;
+          height: 20px;
+          width: 20px;
           border-radius: 50%;
           background: var(--ev-accent);
           cursor: pointer;
-          margin-top: -10px;
-          box-shadow: 0 0 12px color-mix(in srgb, var(--ev-accent) 40%, transparent);
+          margin-top: -7px;
+          box-shadow: 0 1px 5px rgba(0, 0, 0, 0.22);
           border: 2px solid var(--ev-card);
         }
         input[type=range]::-moz-range-thumb {
-          height: 24px;
-          width: 24px;
+          height: 18px;
+          width: 18px;
           border-radius: 50%;
           background: var(--ev-accent);
           cursor: pointer;
-          box-shadow: 0 0 12px color-mix(in srgb, var(--ev-accent) 40%, transparent);
+          box-shadow: 0 1px 5px rgba(0, 0, 0, 0.22);
           border: 2px solid var(--ev-card);
         }
+
         #sliderObjetivo::-webkit-slider-thumb,
         #sliderParo::-webkit-slider-thumb {
           background: var(--ev-sky);
-          box-shadow: 0 0 12px color-mix(in srgb, var(--ev-sky) 40%, transparent);
         }
         #sliderParo::-moz-range-thumb,
         #sliderObjetivo::-moz-range-thumb {
           background: var(--ev-sky);
-          box-shadow: 0 0 12px color-mix(in srgb, var(--ev-sky) 40%, transparent);
         }
 
-        /* Caja de potencia */
+        #sliderPrecio::-webkit-slider-thumb {
+          background: var(--ev-amber);
+        }
+        #sliderPrecio::-moz-range-thumb {
+          background: var(--ev-amber);
+        }
+
+        /* Input de precio integrado en cabecera */
+        .price-edit-wrap {
+          display: inline-flex;
+          align-items: baseline;
+          justify-content: flex-end;
+        }
+
+        .price-input {
+          width: 64px;
+          background: transparent;
+          border: none;
+          border-bottom: 1px dashed color-mix(in srgb, var(--ev-amber) 45%, transparent);
+          color: var(--ev-amber);
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 20px;
+          font-weight: 800;
+          text-align: right;
+          padding: 0 2px;
+          line-height: 1.1;
+          -moz-appearance: textfield;
+        }
+
+        .price-input::-webkit-outer-spin-button,
+        .price-input::-webkit-inner-spin-button {
+          -webkit-appearance: none;
+          margin: 0;
+        }
+
+        .price-input:focus {
+          outline: none;
+          border-bottom-color: var(--ev-amber);
+          background: color-mix(in srgb, var(--ev-amber) 8%, transparent);
+          border-radius: 4px;
+        }
+
+        /* Caja de potencia compacta */
         .power-box {
           display: flex;
           justify-content: space-between;
-          font-size: 12px;
+          font-size: 11px;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           background: var(--ev-inset);
-          padding: 10px;
-          border-radius: 12px;
+          padding: 7px 10px;
+          border-radius: 10px;
           border: 1px solid var(--ev-line);
-          margin-top: 4px;
+          margin-top: 2px;
         }
 
         .power-box .mute { color: var(--ev-mute); }
-        .power-box .bold-ink { color: var(--ev-ink); font-weight: 700; margin-top: 2px; }
-        .power-box .bold-accent { color: var(--ev-accent); font-weight: 700; margin-top: 2px; }
+        .power-box .bold-ink { color: var(--ev-ink); font-weight: 700; margin-top: 1px; }
+        .power-box .bold-accent { color: var(--ev-accent); font-weight: 700; margin-top: 1px; }
         .text-right { text-align: right; }
         .text-left { text-align: left; }
 
-        /* Tiempo de carga y coste */
+        /* Tiempo de carga centrado */
+        .time-block {
+          text-align: center;
+          padding: 8px 0;
+          border-top: 1px solid var(--ev-line);
+          margin-top: 8px;
+        }
+
         .time-title {
-          font-size: 12px;
+          font-size: 10px;
           font-weight: 700;
           color: var(--ev-mute);
           text-transform: uppercase;
           letter-spacing: 0.08em;
-          margin: 0 0 4px 0;
+          margin: 0 0 2px 0;
         }
 
         .time-display {
           display: flex;
           align-items: baseline;
           justify-content: center;
-          gap: 4px;
+          gap: 3px;
         }
 
         .time-num {
-          font-size: 36px;
+          font-size: 28px;
           font-weight: 900;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           color: var(--ev-ink);
+          line-height: 1.05;
         }
 
         .time-unit {
-          font-size: 18px;
-          font-weight: 500;
+          font-size: 14px;
+          font-weight: 600;
           color: var(--ev-mute);
         }
 
-        .mr-2 { margin-right: 8px; }
+        .mr-2 { margin-right: 6px; }
 
         .no-charge {
           color: var(--ev-mute);
-          font-weight: 600;
-          padding: 8px 0;
-        }
-
-        .cost-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 8px;
-          background: var(--ev-inset);
-          border: 1px solid var(--ev-line);
-          border-radius: 12px;
-          padding: 10px 8px;
-          margin-top: 12px;
-          text-align: center;
-        }
-
-        .cost-item {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-        }
-
-        .cost-item + .cost-item {
-          border-left: 1px solid var(--ev-line);
-        }
-
-        .cost-label {
-          font-size: 10px;
-          font-weight: 700;
-          text-transform: uppercase;
-          color: var(--ev-mute);
-          letter-spacing: 0.03em;
-          margin-bottom: 3px;
-        }
-
-        .cost-val {
-          font-size: 14px;
-          font-weight: 700;
-          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-          color: var(--ev-ink);
-        }
-
-        .cost-val.accent {
-          color: var(--ev-accent);
-          font-size: 15px;
-        }
-
-        .price-input-wrap {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 2px;
-        }
-
-        .price-input {
-          width: 58px;
-          background: var(--ev-card);
-          border: 1px solid var(--ev-line);
-          border-radius: 6px;
-          color: var(--ev-ink);
-          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           font-size: 13px;
-          font-weight: 700;
-          text-align: center;
-          padding: 2px 4px;
-        }
-
-        .price-input:focus {
-          outline: none;
-          border-color: var(--ev-accent);
-        }
-
-        .price-unit {
-          font-size: 10px;
-          color: var(--ev-mute);
-          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-weight: 600;
+          padding: 4px 0;
         }
 
         /* Pestañas y planificador */
+        .planner-wrap {
+          border-top: 1px solid var(--ev-line);
+          padding-top: 8px;
+        }
+
         .tabs {
           display: flex;
           background: var(--ev-inset);
           border-radius: 8px;
-          padding: 4px;
-          margin-bottom: 12px;
+          padding: 3px;
+          margin-bottom: 8px;
           border: 1px solid var(--ev-line);
-          gap: 4px;
+          gap: 3px;
         }
 
         .tab {
           flex: 1;
-          padding: 8px 4px;
-          font-size: 11px;
+          padding: 6px 4px;
+          font-size: 10px;
           font-weight: 700;
           text-transform: uppercase;
           border-radius: 6px;
@@ -530,7 +530,7 @@ class CalculadoraCargaEV extends HTMLElement {
         .tab.activa {
           color: var(--ev-ink);
           background: var(--ev-card);
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
         }
 
         .planner-panel {
@@ -539,8 +539,8 @@ class CalculadoraCargaEV extends HTMLElement {
           align-items: center;
           justify-content: space-between;
           background: var(--ev-inset);
-          padding: 12px;
-          border-radius: 12px;
+          padding: 8px 10px;
+          border-radius: 10px;
           border: 1px solid var(--ev-line);
         }
 
@@ -556,39 +556,41 @@ class CalculadoraCargaEV extends HTMLElement {
           display: flex;
           flex-direction: column;
           width: 50%;
-          padding-left: 12px;
+          padding-left: 10px;
         }
 
         .mini-label {
-          font-size: 10px;
+          font-size: 9px;
           font-weight: 700;
           color: var(--ev-mute);
           text-transform: uppercase;
           letter-spacing: 0.04em;
-          margin-bottom: 4px;
+          margin-bottom: 2px;
         }
 
         .result-hour {
-          font-size: 24px;
+          font-size: 20px;
           font-weight: 900;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           color: var(--ev-accent);
+          line-height: 1.1;
         }
 
         .day-badge {
-          font-size: 10px;
+          font-size: 9px;
           font-weight: 700;
           text-transform: uppercase;
           color: var(--ev-mute);
-          letter-spacing: 0.05em;
-          margin-top: 4px;
+          letter-spacing: 0.04em;
+          margin-top: 2px;
         }
 
         input[type="time"] {
           width: 100%;
           background: transparent;
           border: none;
-          font-size: 20px;
+          font-size: 17px;
+          font-weight: 600;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           color: var(--ev-ink);
           color-scheme: light dark;
@@ -601,11 +603,12 @@ class CalculadoraCargaEV extends HTMLElement {
         }
       </style>
 
-      <div class="wrapper">
-        <!-- 1. Límite de parada en HA -->
-        <ha-card id="cardParo" class="${ocultarParoClass}">
-          <div class="top-bar sky"></div>
-          <div class="row-between">
+      <ha-card>
+        <div class="top-bar"></div>
+
+        <!-- 1. Límite de parada opcional -->
+        <div id="seccionParo" class="section ${ocultarParoClass}">
+          <div class="row-top">
             <div class="col">
               <span class="label-upper">Parar la carga al llegar a</span>
               <span id="estadoCarga" class="sub-status">Leyendo cargador…</span>
@@ -618,63 +621,77 @@ class CalculadoraCargaEV extends HTMLElement {
           <div class="range-limits"><span id="labelMinParo">${minStop}%</span><span>100%</span></div>
           <p id="msgParo" class="msg-mono"></p>
           <p id="notaParo" class="aviso hidden"></p>
-        </ha-card>
+        </div>
 
-        <!-- 2. Sliders de simulación / estado -->
-        <ha-card>
-          <div class="mb-3">
-            <div class="row-between">
-              <span class="label-upper">Batería Actual</span>
-              <div class="col-end">
-                <div class="val-big"><span id="valActual">20</span><span class="unit-sm">%</span></div>
-                <span id="kwhActual" class="kwh-sub"></span>
-              </div>
-            </div>
-            <input type="range" id="sliderActual" min="0" max="100" step="1" value="20">
-          </div>
-
-          <div class="mb-3">
-            <div class="row-between">
-              <span class="label-upper">Objetivo de Carga</span>
-              <div class="col-end">
-                <div class="val-big sky"><span id="valObjetivo">${minStop}</span><span class="unit-sm">%</span></div>
-                <span class="kwh-sub"><span id="kwhObjetivo"></span><span id="kwhFalta" class="kwh-diff"></span></span>
-              </div>
-            </div>
-            <input type="range" id="sliderObjetivo" min="0" max="100" step="1" value="${minStop}">
-          </div>
-
-          <div class="divider-top">
-            <div class="row-between">
-              <span class="label-upper">
-                <svg width="16" height="16" style="color: var(--ev-accent)" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.381z" clip-rule="evenodd" />
-                </svg>
-                Intensidad
-              </span>
-              <div class="val-big">
-                <span id="valAmperios">${defAmp}</span><span class="unit-accent">A</span>
-              </div>
-            </div>
-            <input type="range" id="sliderAmperios" min="${minAmp}" max="${maxAmp}" step="1" value="${defAmp}">
-
-            <div class="power-box">
-              <div class="col">
-                <span class="mute">Potencia de red</span>
-                <span class="bold-ink"><span id="valKwRed">2.30</span> kW</span>
-              </div>
-              <div class="col text-right">
-                <span class="mute">En batería (<span id="labelEficiencia">-10%</span>)</span>
-                <span class="bold-accent"><span id="valKwBat">2.07</span> kW</span>
-              </div>
+        <!-- 2. Batería actual -->
+        <div class="section-tight">
+          <div class="row-top">
+            <span class="label-upper" style="padding-top: 4px;">Batería actual</span>
+            <div class="col-end">
+              <div class="val-big"><span id="valActual">20</span><span class="unit-sm">%</span></div>
+              <span id="kwhActual" class="kwh-sub"></span>
             </div>
           </div>
-        </ha-card>
+          <input type="range" id="sliderActual" min="0" max="100" step="1" value="20">
+        </div>
 
-        <!-- 3. Tiempo y coste estimado -->
-        <ha-card class="center">
-          <div class="top-bar accent"></div>
-          <h2 class="time-title">Tiempo y coste estimado</h2>
+        <!-- 3. Objetivo de carga -->
+        <div class="section-tight">
+          <div class="row-top">
+            <span class="label-upper" style="padding-top: 4px;">Objetivo de carga</span>
+            <div class="col-end">
+              <div class="val-big sky"><span id="valObjetivo">${minStop}</span><span class="unit-sm">%</span></div>
+              <span class="kwh-sub"><span id="kwhObjetivo"></span><span id="kwhFalta" class="kwh-diff"></span></span>
+            </div>
+          </div>
+          <input type="range" id="sliderObjetivo" min="0" max="100" step="1" value="${minStop}">
+        </div>
+
+        <!-- 4. Precio de la energía y coste -->
+        <div class="section-tight">
+          <div class="row-top">
+            <span class="label-upper" style="padding-top: 4px;">Precio de la energía</span>
+            <div class="col-end">
+              <div class="price-edit-wrap">
+                <input type="number" id="inputPrecio" class="price-input" step="0.0001" min="0" value="${precioIni}">
+                <span id="unidadMonedaInput" class="unit-amber">${moneda}/kWh</span>
+              </div>
+              <span id="valCosteTotal" class="cost-inline">0.00 ${moneda}</span>
+            </div>
+          </div>
+          <input type="range" id="sliderPrecio" min="0" max="0.50" step="0.01" value="${Math.min(0.5, Math.max(0, precioIni))}">
+        </div>
+
+        <!-- 5. Intensidad y potencia -->
+        <div>
+          <div class="row-between">
+            <span class="label-upper">
+              <svg width="13" height="13" style="color: var(--ev-accent)" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.381z" clip-rule="evenodd" />
+              </svg>
+              Intensidad
+            </span>
+            <div class="val-big">
+              <span id="valAmperios">${defAmp}</span><span class="unit-sm">A</span>
+            </div>
+          </div>
+          <input type="range" id="sliderAmperios" min="${minAmp}" max="${maxAmp}" step="1" value="${defAmp}">
+
+          <div class="power-box">
+            <div class="col">
+              <span class="mute">Potencia de red</span>
+              <span class="bold-ink"><span id="valKwRed">2.30</span> kW</span>
+            </div>
+            <div class="col text-right">
+              <span class="mute">En batería (<span id="labelEficiencia">-10%</span>)</span>
+              <span class="bold-accent"><span id="valKwBat">2.07</span> kW</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. Tiempo de carga -->
+        <div class="time-block">
+          <h2 class="time-title">Tiempo de carga</h2>
 
           <div id="contenedorTiempo" class="time-display">
             <span id="tiempoHoras" class="time-num">00</span>
@@ -685,34 +702,16 @@ class CalculadoraCargaEV extends HTMLElement {
 
           <div id="msgNoCarga" class="no-charge hidden">No es necesario cargar</div>
 
-          <div id="cajaCoste" class="cost-grid">
-            <div class="cost-item">
-              <span class="cost-label">Consumo red</span>
-              <span id="valKwhRedTotal" class="cost-val">0.0 kWh</span>
-            </div>
-            <div class="cost-item">
-              <span class="cost-label">Tarifa</span>
-              <div class="price-input-wrap">
-                <input type="number" id="inputPrecio" class="price-input" step="0.0001" min="0" value="${precioIni}">
-                <span id="unidadMonedaInput" class="price-unit">${moneda}/kWh</span>
-              </div>
-            </div>
-            <div class="cost-item">
-              <span class="cost-label">Coste total</span>
-              <span id="valCosteTotal" class="cost-val accent">0.00 ${moneda}</span>
-            </div>
-          </div>
-
           <div id="avisoBalanceo" class="aviso flex-center hidden">
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
             </svg>
             <span>Incluye +<span id="labelMinBalanceo">10</span> min por balanceo de celdas</span>
           </div>
-        </ha-card>
+        </div>
 
-        <!-- 4. Planificador horario -->
-        <ha-card class="compact">
+        <!-- 7. Planificador horario -->
+        <div class="planner-wrap">
           <div class="tabs">
             <button id="btnTabFin" class="tab activa" type="button">A qué hora termina</button>
             <button id="btnTabInicio" class="tab" type="button">A qué hora empiezo</button>
@@ -741,8 +740,8 @@ class CalculadoraCargaEV extends HTMLElement {
               <input type="time" id="inputHoraFin" class="text-right" value="${horaInicial}">
             </div>
           </div>
-        </ha-card>
-      </div>
+        </div>
+      </ha-card>
     `;
 
     this._cacheElements();
@@ -754,7 +753,7 @@ class CalculadoraCargaEV extends HTMLElement {
   _cacheElements() {
     const $ = (id) => this.shadowRoot.getElementById(id);
     this._els = {
-      cardParo: $('cardParo'),
+      seccionParo: $('seccionParo'),
       sliderParo: $('sliderParo'),
       valParo: $('valParo'),
       labelMinParo: $('labelMinParo'),
@@ -764,6 +763,7 @@ class CalculadoraCargaEV extends HTMLElement {
 
       sliderActual: $('sliderActual'),
       sliderObjetivo: $('sliderObjetivo'),
+      sliderPrecio: $('sliderPrecio'),
       sliderAmperios: $('sliderAmperios'),
 
       valActual: $('valActual'),
@@ -780,8 +780,6 @@ class CalculadoraCargaEV extends HTMLElement {
       tiempoHoras: $('tiempoHoras'),
       tiempoMinutos: $('tiempoMinutos'),
       msgNoCarga: $('msgNoCarga'),
-      cajaCoste: $('cajaCoste'),
-      valKwhRedTotal: $('valKwhRedTotal'),
       inputPrecio: $('inputPrecio'),
       unidadMonedaInput: $('unidadMonedaInput'),
       valCosteTotal: $('valCosteTotal'),
@@ -832,8 +830,17 @@ class CalculadoraCargaEV extends HTMLElement {
       this._guardarParoHA(parseInt(e.sliderParo.value, 10));
     });
 
+    const onPrecioSlider = () => {
+      this._precioTocado = true;
+      e.inputPrecio.value = parseFloat(e.sliderPrecio.value).toFixed(2);
+      this._calcularTodo();
+    };
+    e.sliderPrecio.addEventListener('input', onPrecioSlider);
+    e.sliderPrecio.addEventListener('change', onPrecioSlider);
+
     e.inputPrecio.addEventListener('input', () => {
       this._precioTocado = e.inputPrecio.value.trim() !== '';
+      this._sincronizarSliderPrecio(e.inputPrecio.value);
       this._calcularTodo();
     });
     e.inputPrecio.addEventListener('change', () => {
@@ -841,6 +848,7 @@ class CalculadoraCargaEV extends HTMLElement {
         this._precioTocado = false;
         this._actualizarDesdeHass();
       }
+      this._sincronizarSliderPrecio(e.inputPrecio.value);
       this._calcularTodo();
     });
 
@@ -964,6 +972,7 @@ class CalculadoraCargaEV extends HTMLElement {
       if (priceVal !== null && priceVal >= 0) {
         if (parseFloat(e.inputPrecio.value) !== priceVal) {
           e.inputPrecio.value = priceVal;
+          this._sincronizarSliderPrecio(priceVal);
           this._calcularTodo();
         }
       }
@@ -1000,7 +1009,9 @@ class CalculadoraCargaEV extends HTMLElement {
     const cap = Number(this._config.battery_capacity) || 60.0;
     const volt = Number(this._config.voltage) || 230;
     const eff = Number(this._config.efficiency) || 0.90;
-    const balMin = Number(this._config.balance_minutes) ?? 10;
+    const balMin = this._config.balance_minutes !== undefined && this._config.balance_minutes !== null
+      ? Number(this._config.balance_minutes)
+      : 10;
     const moneda = this._config.currency || '€';
 
     const pctAct = parseInt(e.sliderActual.value, 10);
@@ -1034,11 +1045,11 @@ class CalculadoraCargaEV extends HTMLElement {
     e.valKwBat.textContent = kwBat.toFixed(2);
 
     const pctRestante = pctObj - pctAct;
+    const precioKwh = Math.max(0, parseFloat(e.inputPrecio.value) || 0);
     this._minutosTotales = 0;
 
     if (pctRestante > 0) {
       e.contenedorTiempo.classList.remove('hidden');
-      e.cajaCoste.classList.remove('hidden');
       e.msgNoCarga.classList.add('hidden');
 
       const kwhNecesarios = (pctRestante / 100) * cap;
@@ -1056,15 +1067,13 @@ class CalculadoraCargaEV extends HTMLElement {
       e.tiempoHoras.textContent = this._dos(Math.floor(this._minutosTotales / 60));
       e.tiempoMinutos.textContent = this._dos(this._minutosTotales % 60);
 
-      const precioKwh = Math.max(0, parseFloat(e.inputPrecio.value) || 0);
       const costeTotal = kwhRedTotal * precioKwh;
-      e.valKwhRedTotal.textContent = `${kwhRedTotal.toFixed(1)} kWh`;
       e.valCosteTotal.textContent = `${costeTotal.toFixed(2)} ${moneda}`;
     } else {
       e.contenedorTiempo.classList.add('hidden');
-      e.cajaCoste.classList.add('hidden');
       e.msgNoCarga.classList.remove('hidden');
       e.avisoBalanceo.classList.add('hidden');
+      e.valCosteTotal.textContent = `0.00 ${moneda}`;
     }
 
     this._actualizarPlanificador();
