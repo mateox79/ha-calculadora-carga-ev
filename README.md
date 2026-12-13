@@ -44,13 +44,18 @@ battery_capacity: 68.8
 voltage: 230
 efficiency: 0.90
 balance_minutes: 10
-
+`
+```
 
 Ejemplo de configuración YAML (opcional)
-Opción para no usar el control de parada 
+Opción para no usar el control de parada
+```yaml
+
 type: custom:calculadora-carga-ev
 show_stop_control: false
 battery_entity: sensor.bateria_coche
 battery_capacity: 60.0
 fixed_price: 0.15
+
+
 
