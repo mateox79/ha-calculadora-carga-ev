@@ -1,4 +1,5 @@
 const EV_CARD_DEFAULTS = {
+  show_stop_control: true,
   battery_entity: '',
   current_entity: '',
   stop_soc_entity: '',
@@ -40,6 +41,7 @@ class CalculadoraCargaEV extends HTMLElement {
 
   static getStubConfig() {
     return {
+      show_stop_control: true,
       battery_capacity: 60.0,
       voltage: 230,
       efficiency: 0.90,
@@ -78,7 +80,7 @@ class CalculadoraCargaEV extends HTMLElement {
   }
 
   getCardSize() {
-    return 8;
+    return this._config.show_stop_control === false ? 6 : 8;
   }
 
   _dos(n) {
@@ -97,6 +99,11 @@ class CalculadoraCargaEV extends HTMLElement {
   _aplicarLimitesConfig() {
     const e = this._els;
     if (!e) return;
+
+    const mostrarParo = this._config.show_stop_control !== false;
+    if (e.cardParo) {
+      e.cardParo.classList.toggle('hidden', !mostrarParo);
+    }
 
     const minStop = Math.max(50, Math.min(95, Number(this._config.min_stop_soc) || 80));
     e.sliderParo.min = minStop;
@@ -133,6 +140,7 @@ class CalculadoraCargaEV extends HTMLElement {
     const defAmp = Math.max(minAmp, Math.min(maxAmp, Number(this._config.default_current) || 10));
     const precioIni = Number.isNaN(Number(this._config.fixed_price)) ? 0.15 : Number(this._config.fixed_price);
     const moneda = this._config.currency || '€';
+    const ocultarParoClass = this._config.show_stop_control === false ? 'hidden' : '';
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -595,7 +603,7 @@ class CalculadoraCargaEV extends HTMLElement {
 
       <div class="wrapper">
         <!-- 1. Límite de parada en HA -->
-        <ha-card>
+        <ha-card id="cardParo" class="${ocultarParoClass}">
           <div class="top-bar sky"></div>
           <div class="row-between">
             <div class="col">
@@ -746,6 +754,7 @@ class CalculadoraCargaEV extends HTMLElement {
   _cacheElements() {
     const $ = (id) => this.shadowRoot.getElementById(id);
     this._els = {
+      cardParo: $('cardParo'),
       sliderParo: $('sliderParo'),
       valParo: $('valParo'),
       labelMinParo: $('labelMinParo'),
@@ -899,18 +908,21 @@ class CalculadoraCargaEV extends HTMLElement {
     if (!this._hass || !this._hass.states || !this._els) return;
     const states = this._hass.states;
     const e = this._els;
+    const mostrarParo = this._config.show_stop_control !== false;
 
     // 1. Estado del interruptor del cargador
-    if (!this._config.charger_switch) {
-      e.estadoCarga.textContent = 'Modo simulación manual';
-    } else {
-      const sw = states[this._config.charger_switch];
-      if (sw) {
-        if (sw.state === 'on') e.estadoCarga.textContent = 'Carga encendida';
-        else if (sw.state === 'off') e.estadoCarga.textContent = 'Carga apagada';
-        else e.estadoCarga.textContent = `Cargador: ${sw.state}`;
+    if (mostrarParo) {
+      if (!this._config.charger_switch) {
+        e.estadoCarga.textContent = 'Modo simulación manual';
       } else {
-        e.estadoCarga.textContent = `No existe ${this._config.charger_switch}`;
+        const sw = states[this._config.charger_switch];
+        if (sw) {
+          if (sw.state === 'on') e.estadoCarga.textContent = 'Carga encendida';
+          else if (sw.state === 'off') e.estadoCarga.textContent = 'Carga apagada';
+          else e.estadoCarga.textContent = `Cargador: ${sw.state}`;
+        } else {
+          e.estadoCarga.textContent = `No existe ${this._config.charger_switch}`;
+        }
       }
     }
 
@@ -958,27 +970,29 @@ class CalculadoraCargaEV extends HTMLElement {
     }
 
     // 5. Límite de parada (input_number / number)
-    if (!this._config.stop_soc_entity) {
-      e.msgParo.textContent = 'Selecciona un input_number en el editor visual para automatizar el paro.';
-    } else if (!this._arrastrandoParo && Date.now() >= this._bloqueoParoHasta) {
-      const objEnt = states[this._config.stop_soc_entity];
-      const objVal = objEnt ? this._numeroValido(objEnt.state) : null;
-      if (objVal === null) {
-        e.msgParo.textContent = `No leo ${this._config.stop_soc_entity}. ¿Está creado?`;
-      } else {
-        const minStop = parseInt(e.sliderParo.min, 10) || 80;
-        const n = Math.max(minStop, Math.min(100, Math.round(objVal)));
-        if (this._primeraLecturaParo || String(n) !== e.sliderParo.value) {
-          this._aplicarParoUI(n);
-        }
-        this._primeraLecturaParo = false;
-        if (e.msgParo.textContent.startsWith('No leo') || e.msgParo.textContent.startsWith('Selecciona')) {
-          e.msgParo.textContent = '';
+    if (mostrarParo) {
+      if (!this._config.stop_soc_entity) {
+        e.msgParo.textContent = 'Selecciona un input_number en el editor visual para automatizar el paro.';
+      } else if (!this._arrastrandoParo && Date.now() >= this._bloqueoParoHasta) {
+        const objEnt = states[this._config.stop_soc_entity];
+        const objVal = objEnt ? this._numeroValido(objEnt.state) : null;
+        if (objVal === null) {
+          e.msgParo.textContent = `No leo ${this._config.stop_soc_entity}. ¿Está creado?`;
+        } else {
+          const minStop = parseInt(e.sliderParo.min, 10) || 80;
+          const n = Math.max(minStop, Math.min(100, Math.round(objVal)));
+          if (this._primeraLecturaParo || String(n) !== e.sliderParo.value) {
+            this._aplicarParoUI(n);
+          }
+          this._primeraLecturaParo = false;
+          if (e.msgParo.textContent.startsWith('No leo') || e.msgParo.textContent.startsWith('Selecciona')) {
+            e.msgParo.textContent = '';
+          }
         }
       }
-    }
 
-    this._actualizarNotaParo();
+      this._actualizarNotaParo();
+    }
   }
 
   _calcularTodo() {
@@ -1113,6 +1127,10 @@ class CalculadoraCargaEV extends HTMLElement {
 
 const EDITOR_SCHEMA = [
   {
+    name: 'show_stop_control',
+    selector: { boolean: {} },
+  },
+  {
     name: 'battery_entity',
     selector: { entity: { domain: ['sensor', 'number', 'input_number'] } },
   },
@@ -1175,6 +1193,7 @@ const EDITOR_SCHEMA = [
 ];
 
 const EDITOR_LABELS = {
+  show_stop_control: 'Mostrar bloque de límite de parada automática',
   battery_entity: 'Sensor de batería del coche (%)',
   current_entity: 'Entidad de intensidad del cargador (A)',
   stop_soc_entity: 'Ayudante límite de parada (input_number)',
@@ -1220,6 +1239,14 @@ class CalculadoraCargaEVEditor extends HTMLElement {
     }
   }
 
+  _getSchema() {
+    if (this._config.show_stop_control !== false) {
+      return EDITOR_SCHEMA;
+    }
+    const ocultos = new Set(['stop_soc_entity', 'charger_switch', 'min_stop_soc']);
+    return EDITOR_SCHEMA.filter((item) => !ocultos.has(item.name));
+  }
+
   _render() {
     if (!this._form) {
       this.shadowRoot.innerHTML = `
@@ -1241,16 +1268,15 @@ class CalculadoraCargaEVEditor extends HTMLElement {
       `;
 
       this._form = document.createElement('ha-form');
-      this._form.schema = EDITOR_SCHEMA;
       this._form.computeLabel = (schema) => EDITOR_LABELS[schema.name] || schema.name;
       this._form.addEventListener('value-changed', (ev) => {
         ev.stopPropagation();
-        const newConfig = { ...ev.detail.value };
-        // Limpiar cadenas vacías en selectores de entidad
+        const newConfig = { ...this._config, ...ev.detail.value };
         ['battery_entity', 'current_entity', 'stop_soc_entity', 'charger_switch', 'price_entity'].forEach((k) => {
           if (!newConfig[k]) delete newConfig[k];
         });
         this._config = { ...EV_CARD_DEFAULTS, ...newConfig };
+        this._form.schema = this._getSchema();
         this.dispatchEvent(
           new CustomEvent('config-changed', {
             detail: { config: newConfig },
@@ -1263,6 +1289,7 @@ class CalculadoraCargaEVEditor extends HTMLElement {
       this.shadowRoot.appendChild(this._form);
     }
 
+    this._form.schema = this._getSchema();
     this._form.hass = this._hass;
     this._form.data = this._config;
   }
