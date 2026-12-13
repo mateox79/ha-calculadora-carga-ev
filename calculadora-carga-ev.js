@@ -33,6 +33,8 @@ class CalculadoraCargaEV extends HTMLElement {
     this._batTocado = false;
     this._ampTocado = false;
     this._precioTocado = false;
+    this._horaInicioTocada = false;
+    this._horaFinTocada = false;
   }
 
   static getConfigElement() {
@@ -83,6 +85,15 @@ class CalculadoraCargaEV extends HTMLElement {
     return this._config.show_stop_control === false ? 5 : 6;
   }
 
+  // Tamaño en vistas de tipo "secciones": ancho completo por defecto, alto según contenido.
+  getGridOptions() {
+    return {
+      columns: 12,
+      min_columns: 6,
+      rows: 'auto',
+    };
+  }
+
   _dos(n) {
     const s = String(n);
     return s.length < 2 ? '0' + s : s;
@@ -130,12 +141,7 @@ class CalculadoraCargaEV extends HTMLElement {
       e.sliderAmperios.value = defAmp;
     }
 
-    if (!this._precioTocado) {
-      const fijo = Number(this._config.fixed_price);
-      const precioVal = Number.isNaN(fijo) ? 0.15 : fijo;
-      e.inputPrecio.value = String(precioVal);
-      this._sincronizarSliderPrecio(precioVal);
-    }
+    if (!this._precioTocado) this._restaurarPrecio();
 
     e.unidadMonedaInput.textContent = `${this._config.currency || '€'}/kWh`;
   }
@@ -333,6 +339,24 @@ class CalculadoraCargaEV extends HTMLElement {
 
         .hidden {
           display: none !important;
+        }
+
+        .btn-reset {
+          font: inherit;
+          font-size: 10px;
+          font-weight: 700;
+          text-transform: none;
+          letter-spacing: 0;
+          color: var(--ev-sky);
+          background: transparent;
+          border: 1px solid color-mix(in srgb, var(--ev-sky) 45%, transparent);
+          border-radius: 9999px;
+          padding: 1px 8px;
+          cursor: pointer;
+        }
+
+        .btn-reset:active {
+          background: color-mix(in srgb, var(--ev-sky) 14%, transparent);
         }
 
         /* Sliders compactos */
@@ -636,7 +660,10 @@ class CalculadoraCargaEV extends HTMLElement {
         <!-- 2. Batería actual -->
         <div class="section-tight">
           <div class="row-top">
-            <span class="label-upper" style="padding-top: 4px;">Batería actual</span>
+            <span class="label-upper" style="padding-top: 4px;">
+              Batería actual
+              <button id="btnReset" class="btn-reset hidden" type="button" title="Volver a los valores del coche, del sensor y de la configuración">↺ Restablecer</button>
+            </span>
             <div class="col-end">
               <div class="val-big"><span id="valActual">20</span><span class="unit-sm">%</span></div>
               <span id="kwhActual" class="kwh-sub"></span>
@@ -806,6 +833,7 @@ class CalculadoraCargaEV extends HTMLElement {
       inputHoraFin: $('inputHoraFin'),
       resultadoInicio: $('resultadoInicio'),
       diaInicio: $('diaInicio'),
+      btnReset: $('btnReset'),
     };
   }
 
@@ -816,6 +844,7 @@ class CalculadoraCargaEV extends HTMLElement {
       this._batTocado = true;
       this._calcularTodo();
       this._actualizarNotaParo();
+      this._actualizarBotonReset();
     };
     e.sliderActual.addEventListener('input', onActual);
     e.sliderActual.addEventListener('change', onActual);
@@ -827,6 +856,7 @@ class CalculadoraCargaEV extends HTMLElement {
     const onAmp = () => {
       this._ampTocado = true;
       this._calcularTodo();
+      this._actualizarBotonReset();
     };
     e.sliderAmperios.addEventListener('input', onAmp);
     e.sliderAmperios.addEventListener('change', onAmp);
@@ -844,31 +874,121 @@ class CalculadoraCargaEV extends HTMLElement {
       this._precioTocado = true;
       e.inputPrecio.value = parseFloat(e.sliderPrecio.value).toFixed(2);
       this._calcularTodo();
+      this._actualizarBotonReset();
     };
     e.sliderPrecio.addEventListener('input', onPrecioSlider);
     e.sliderPrecio.addEventListener('change', onPrecioSlider);
 
+    // Mientras se escribe, el campo es del usuario (aunque esté vacío un instante):
+    // así una actualización de HA no le pisa lo que está tecleando.
     e.inputPrecio.addEventListener('input', () => {
-      this._precioTocado = e.inputPrecio.value.trim() !== '';
+      this._precioTocado = true;
       this._sincronizarSliderPrecio(e.inputPrecio.value);
       this._calcularTodo();
+      this._actualizarBotonReset();
     });
+    // Al terminar de editar: si queda vacío, se vuelve al precio fijo (y luego al sensor si existe).
     e.inputPrecio.addEventListener('change', () => {
       if (e.inputPrecio.value.trim() === '') {
         this._precioTocado = false;
+        this._restaurarPrecio();
         this._actualizarDesdeHass();
       }
       this._sincronizarSliderPrecio(e.inputPrecio.value);
       this._calcularTodo();
+      this._actualizarBotonReset();
     });
 
-    e.inputHoraInicio.addEventListener('input', () => this._actualizarPlanificador());
-    e.inputHoraInicio.addEventListener('change', () => this._actualizarPlanificador());
-    e.inputHoraFin.addEventListener('input', () => this._actualizarPlanificador());
-    e.inputHoraFin.addEventListener('change', () => this._actualizarPlanificador());
+    const onHoraInicio = () => {
+      this._horaInicioTocada = true;
+      this._actualizarPlanificador();
+      this._actualizarBotonReset();
+    };
+    const onHoraFin = () => {
+      this._horaFinTocada = true;
+      this._actualizarPlanificador();
+      this._actualizarBotonReset();
+    };
+    ['focus', 'input', 'change'].forEach((ev) => {
+      e.inputHoraInicio.addEventListener(ev, onHoraInicio);
+      e.inputHoraFin.addEventListener(ev, onHoraFin);
+    });
+
+    e.btnReset.addEventListener('click', () => this._restablecerValores());
 
     e.btnTabFin.addEventListener('click', () => this._cambiarTab('fin'));
     e.btnTabInicio.addEventListener('click', () => this._cambiarTab('inicio'));
+  }
+
+  _restaurarPrecio() {
+    const e = this._els;
+    if (!e) return;
+    const fijo = Number(this._config.fixed_price);
+    const precioVal = Number.isNaN(fijo) ? 0.15 : fijo;
+    e.inputPrecio.value = String(precioVal);
+    this._sincronizarSliderPrecio(precioVal);
+  }
+
+  _horaActualStr() {
+    const a = new Date();
+    return `${this._dos(a.getHours())}:${this._dos(a.getMinutes())}`;
+  }
+
+  // Mantiene las horas por defecto = "ahora" mientras el usuario no las haya tocado.
+  // Devuelve true si ha cambiado alguna.
+  _refrescarHorasPorDefecto() {
+    const e = this._els;
+    if (!e) return false;
+    const ahora = this._horaActualStr();
+    let cambio = false;
+    if (!this._horaInicioTocada && e.inputHoraInicio.value !== ahora) {
+      e.inputHoraInicio.value = ahora;
+      cambio = true;
+    }
+    if (!this._horaFinTocada && e.inputHoraFin.value !== ahora) {
+      e.inputHoraFin.value = ahora;
+      cambio = true;
+    }
+    return cambio;
+  }
+
+  _hayCambiosManuales() {
+    return (
+      this._batTocado ||
+      this._ampTocado ||
+      this._precioTocado ||
+      this._horaInicioTocada ||
+      this._horaFinTocada
+    );
+  }
+
+  _actualizarBotonReset() {
+    const e = this._els;
+    if (!e || !e.btnReset) return;
+    e.btnReset.classList.toggle('hidden', !this._hayCambiosManuales());
+  }
+
+  // Vuelve a los valores "en vivo": coche, cargador, sensor de precio y ayudante de parada.
+  _restablecerValores() {
+    const e = this._els;
+    if (!e) return;
+
+    this._batTocado = false;
+    this._ampTocado = false;
+    this._precioTocado = false;
+    this._horaInicioTocada = false;
+    this._horaFinTocada = false;
+    this._primeraLecturaParo = true;
+    this._bloqueoParoHasta = 0;
+
+    if (!this._config.battery_entity) e.sliderActual.value = 20;
+
+    this._aplicarLimitesConfig(); // intensidad por defecto y precio fijo
+    e.sliderObjetivo.value = e.sliderParo.value;
+    this._refrescarHorasPorDefecto();
+    this._calcularTodo();
+    this._actualizarDesdeHass(); // sobrescribe con coche, cargador, sensor y parada si existen
+    this._actualizarBotonReset();
   }
 
   _aplicarParoUI(n) {
@@ -927,6 +1047,9 @@ class CalculadoraCargaEV extends HTMLElement {
     const states = this._hass.states;
     const e = this._els;
     const mostrarParo = this._config.show_stop_control !== false;
+
+    // 0. Horas por defecto = ahora (mientras no se hayan tocado)
+    if (this._refrescarHorasPorDefecto()) this._actualizarPlanificador();
 
     // 1. Estado del interruptor del cargador
     if (mostrarParo) {
@@ -1120,11 +1243,20 @@ class CalculadoraCargaEV extends HTMLElement {
       if (!e.inputHoraFin.value) return;
       const [h, m] = e.inputHoraFin.value.split(':').map(Number);
       const fin = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m, 0);
+      // Si esa hora de fin ya ha pasado hoy, se entiende que es la de mañana.
+      if (fin.getTime() <= base.getTime()) fin.setDate(fin.getDate() + 1);
       const inicio = new Date(fin.getTime() - this._minutosTotales * 60000);
 
       e.resultadoInicio.textContent = `${this._dos(inicio.getHours())}:${this._dos(inicio.getMinutes())}`;
-      const diff = this._diferenciaDias(inicio, fin);
-      e.diaInicio.textContent = diff === 0 ? 'Mismo día' : diff === 1 ? 'Día anterior' : `Hace ${diff} días`;
+
+      if (inicio.getTime() < base.getTime() - 60000) {
+        // No hay tiempo suficiente: indicar cuándo terminaría si se enchufa ahora.
+        const realFin = new Date(base.getTime() + this._minutosTotales * 60000);
+        e.diaInicio.textContent = `Ya pasó: enchufando ahora termina a las ${this._dos(realFin.getHours())}:${this._dos(realFin.getMinutes())}`;
+      } else {
+        const diff = this._diferenciaDias(base, inicio);
+        e.diaInicio.textContent = diff <= 0 ? 'Hoy' : diff === 1 ? 'Mañana' : `En ${diff} días`;
+      }
     }
   }
 
@@ -1138,6 +1270,7 @@ class CalculadoraCargaEV extends HTMLElement {
     e.panelFin.classList.toggle('hidden', !esFin);
     e.panelInicio.classList.toggle('hidden', esFin);
 
+    this._refrescarHorasPorDefecto();
     this._actualizarPlanificador();
   }
 }
@@ -1290,9 +1423,18 @@ class CalculadoraCargaEVEditor extends HTMLElement {
       this._form.computeLabel = (schema) => EDITOR_LABELS[schema.name] || schema.name;
       this._form.addEventListener('value-changed', (ev) => {
         ev.stopPropagation();
-        const newConfig = { ...this._config, ...ev.detail.value };
-        ['battery_entity', 'current_entity', 'stop_soc_entity', 'charger_switch', 'price_entity'].forEach((k) => {
-          if (!newConfig[k]) delete newConfig[k];
+        // Guardamos solo lo que el usuario ha cambiado respecto a los valores por defecto,
+        // para que el YAML no se llene de claves innecesarias.
+        const combinado = { ...this._config, ...ev.detail.value };
+        const newConfig = {};
+        Object.entries(combinado).forEach(([k, v]) => {
+          if (k === 'type') {
+            newConfig[k] = v;
+            return;
+          }
+          if (v === undefined || v === null || v === '') return;
+          if (k in EV_CARD_DEFAULTS && v === EV_CARD_DEFAULTS[k]) return;
+          newConfig[k] = v;
         });
         this._config = { ...EV_CARD_DEFAULTS, ...newConfig };
         this._form.schema = this._getSchema();
