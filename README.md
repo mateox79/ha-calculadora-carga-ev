@@ -56,6 +56,9 @@ show_stop_control: false
 battery_entity: sensor.bateria_coche
 battery_capacity: 60.0
 fixed_price: 0.15
+```
+
+![Screenshot](https://github.com/mateox79/ha-calculadora-carga-ev/blob/cce44821bf955f48bc984173c56e1135d025fcb5/img/Screenshot_20261213_223056_Home%20Assistant.jpg)
 
 
 
