@@ -1,72 +1,57 @@
-# Calculadora Carga EV (Home Assistant)
+# Calculadora Carga EV para Home Assistant
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mateox79&repository=ha-calculadora-carga-ev&category=plugin)
+[![Abrir en HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mateox79&repository=ha-calculadora-carga-ev&category=plugin)
 
-Tarjeta personalizada para Home Assistant con **editor visual integrado** que calcula tiempo de carga, energía consumida de red, **coste estimado** y horas de inicio/fin para vehículos eléctricos, además de fijar el porcentaje límite de parada.
+Tarjeta personalizada para Home Assistant, con **editor visual integrado**, que calcula para tu vehículo eléctrico:
 
----
+- el **tiempo de carga** restante,
+- la **energía** consumida de la red,
+- el **coste estimado**,
+- las **horas de inicio y fin** de la carga,
 
-## 1. Instalación de la tarjeta
+y además permite fijar el **porcentaje límite de parada** de la carga.
 
-1. Pulsa el botón azul superior **Open your Home Assistant instance...** (o añade `https://github.com/mateox79/ha-calculadora-carga-ev` como repositorio personalizado tipo **Dashboard** en HACS).
-2. Descarga la tarjeta y recarga la caché del navegador.
-3. En tu panel, pulsa **Editar panel > + Añadir tarjeta > Calculadora Carga EV** y selecciona tus entidades desde el **editor visual**.
-
----
-
-## 2. Automatización de paro automático (Blueprint)
-
-Si quieres que Home Assistant detenga la carga al alcanzar el porcentaje seleccionado en el control superior de la tarjeta:
-
-1. Crea un ayudante en **Ajustes > Dispositivos y servicios > Ayudantes > + Crear ayudante > Número**:
-   - **Nombre:** `Cargador VE Objetivo` (`input_number.cargador_ve_objetivo`)
-   - **Mínimo:** `80` · **Máximo:** `100` · **Paso:** `1` · **Unidad:** `%`
-  
-
-puedes usar este código de ejemplo propio,  para la automatización en YAML O usar un plano (blueprint)
-
-```yaml
-alias: Cargador VE - parar al llegar al objetivo
-triggers:
-  - trigger: state
-    entity_id:
-      - sensor.deepal_nivel_de_bateria
-conditions:
-  - condition: state
-    entity_id: switch.cargador_ve_switch
-    state: 'on'
-  - condition: template
-    value_template: '{{ states(''input_number.cargador_ve_objetivo'') | float(100) < 100 }}'
-  - condition: template
-    value_template: >
-      {% set obj = states('input_number.cargador_ve_objetivo') | float(100) %}
-      {% set antes = trigger.from_state.state | float(-1) %} {% set ahora =
-      trigger.to_state.state | float(-1) %} {{ antes >= 0 and antes < obj <=
-      ahora }}
-actions:
-  - action: switch.turn_off
-    target:
-      entity_id: switch.cargador_ve_switch
-    data: {}
-  - action: notify.mobile_app_fold8
-    metadata: {}
-    data:
-      message: >-
-        Carga detenida al {{ trigger.to_state.state | float(0) | round(0) | int
-        }}%
-      title: Deepal S05
-mode: queued
-```
-   
-3. Importa el Blueprint en 1 clic pulsando este botón:
-
-[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fmateox79%2Fha-calculadora-carga-ev%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fparar_carga_ev.yaml)
-
-3. Selecciona el sensor de batería de tu coche, el ayudante `input_number.cargador_ve_objetivo` y el interruptor del cargador. *(Al fijarlo en 100%, la automatización no corta la corriente para permitir que el coche termine y balancee celdas).*
+![Captura de la tarjeta](img/Screenshot_20261213_223056_Home%20Assistant.jpg)
 
 ---
 
-## 3. Ejemplo de configuración YAML (opcional)
+## Contenido
+
+1. [Instalación](#1-instalación)
+2. [Configuración](#2-configuración)
+3. [Opciones](#3-opciones)
+4. [Parada automática de la carga (Blueprint)](#4-parada-automática-de-la-carga-blueprint)
+5. [Problemas frecuentes](#5-problemas-frecuentes)
+
+---
+
+## 1. Instalación
+
+### Con HACS o el Marketplace de Home Assistant (recomendado)
+
+1. Pulsa el botón **Abrir en HACS** de arriba, o añade `https://github.com/mateox79/ha-calculadora-carga-ev` como repositorio personalizado de tipo **Dashboard**.
+2. Descarga la tarjeta.
+3. Recarga el navegador con la caché limpia. En la app del móvil: **Ajustes → Restablecer caché del frontend**.
+
+### Manual
+
+1. Descarga `calculadora-carga-ev.js` y cópialo en `config/www/`.
+2. Añade el recurso en **Ajustes → Paneles de control → ⋮ → Recursos**:
+   - URL: `/local/calculadora-carga-ev.js`
+   - Tipo: **Módulo JavaScript**
+3. Recarga el navegador con la caché limpia.
+
+---
+
+## 2. Configuración
+
+### Con el editor visual
+
+**Editar panel → + Añadir tarjeta → Calculadora Carga EV** y elige tus entidades.
+
+### Con YAML
+
+Ejemplo completo:
 
 ```yaml
 type: custom:calculadora-carga-ev
@@ -78,16 +63,15 @@ price_entity: sensor.precio_kwh
 fixed_price: 0.15
 currency: "€"
 battery_capacity: 68.8
+max_current: 18
 voltage: 230
 efficiency: 0.90
 balance_minutes: 10
-`
 ```
 
-Ejemplo de configuración YAML (opcional)
-Opción para no usar el control de parada
-```yaml
+Ejemplo mínimo, sin el control de parada:
 
+```yaml
 type: custom:calculadora-carga-ev
 show_stop_control: false
 battery_entity: sensor.bateria_coche
@@ -95,7 +79,67 @@ battery_capacity: 60.0
 fixed_price: 0.15
 ```
 
-![Screenshot](https://github.com/mateox79/ha-calculadora-carga-ev/blob/cce44821bf955f48bc984173c56e1135d025fcb5/img/Screenshot_20261213_223056_Home%20Assistant.jpg)
+---
 
+## 3. Opciones
 
+| Opción | Ejemplo | Descripción |
+| --- | --- | --- |
+| `battery_entity` | `sensor.bateria_coche` | Sensor con el porcentaje actual de batería del coche. |
+| `battery_capacity` | `68.8` | Capacidad de la batería en kWh. |
+| `current_entity` | `number.cargadorve_local_charge_current` | Entidad `number` que fija la corriente de carga (A) del cargador. |
+| `max_current` | `18` | Corriente máxima de carga en amperios. |
+| `voltage` | `230` | Tensión de red en voltios. |
+| `efficiency` | `0.90` | Rendimiento de la carga, entre 0 y 1 (0.90 = 90 %). |
+| `balance_minutes` | `10` | Minutos de margen para el balanceo de celdas al llegar al 100 %. |
+| `price_entity` | `sensor.precio_kwh` | Sensor con el precio del kWh. |
+| `fixed_price` | `0.15` | Precio fijo del kWh. |
+| `currency` | `"€"` | Símbolo de la moneda que se muestra. |
+| `charger_switch` | `switch.cargador_ve_switch` | Interruptor que activa o corta la carga. |
+| `stop_soc_entity` | `input_number.cargador_ve_objetivo` | Ayudante numérico con el porcentaje límite de parada. |
+| `show_stop_control` | `false` | Si es `false`, oculta el control del porcentaje de parada. |
 
+---
+
+## 4. Parada automática de la carga (Blueprint)
+
+La tarjeta fija el porcentaje límite, pero quien corta la corriente es una automatización. Este repositorio incluye un Blueprint que lo hace.
+
+1. Crea un ayudante en **Ajustes → Dispositivos y servicios → Ayudantes → + Crear ayudante → Número**:
+   - **Nombre:** `Cargador VE Objetivo` (`input_number.cargador_ve_objetivo`)
+   - **Mínimo:** `80` · **Máximo:** `100` · **Paso:** `1` · **Unidad:** `%`
+2. Importa el Blueprint con un clic:
+
+   [![Importar Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fmateox79%2Fha-calculadora-carga-ev%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fparar_carga_ev.yaml)
+
+3. Crea una automatización desde el Blueprint y selecciona:
+   - el sensor de batería del coche,
+   - el ayudante `input_number.cargador_ve_objetivo`,
+   - el interruptor del cargador,
+   - opcionalmente, un servicio de notificación, por ejemplo `notify.mobile_app_tu_movil`.
+
+**Qué hace el Blueprint:**
+
+- Apaga el interruptor del cargador cuando la batería alcanza o supera el porcentaje objetivo.
+- Con el objetivo en **100 %** no corta la corriente, para que el coche termine y balancee las celdas.
+- Si el sensor de batería no está disponible, no corta la carga.
+- Envía una notificación al móvil si configuras el servicio.
+
+---
+
+## 5. Problemas frecuentes
+
+**La tarjeta no aparece en la lista de tarjetas.**
+Comprueba que el recurso está registrado como *Módulo JavaScript* y recarga con la caché limpia.
+
+**La tarjeta muestra un error de configuración.**
+Revisa que los nombres de las entidades existen en **Herramientas para desarrolladores → Estados**.
+
+**No se corta la carga al llegar al objetivo.**
+Comprueba que has creado la automatización a partir del Blueprint (importarlo no basta) y que el objetivo no está en 100 %.
+
+---
+
+## Contribuir
+
+Los comentarios y las propuestas son bienvenidos en [Issues](https://github.com/mateox79/ha-calculadora-carga-ev/issues).
