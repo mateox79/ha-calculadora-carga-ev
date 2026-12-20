@@ -116,6 +116,8 @@ Sigue la guía de la [sección 7](#7-cómo-crear-una-automatización-desde-un-bl
 
 > Si fijas el objetivo en **100 %**, la automatización no corta la corriente: el coche termina solo y balancea las celdas.
 
+> Para recibir avisos, tu móvil debe tener una entidad `notify.…` (se crea sola con la app). Para comprobarlo: **Ajustes → Dispositivos y servicios → Dispositivos →** tu móvil → debe aparecer una entidad `notify`.
+
 ### Paso 4. Activarlo en la tarjeta
 
 En el editor visual de la tarjeta:
@@ -152,10 +154,13 @@ Además, la tarjeta te avisa de a qué batería llegarías a esa hora si enchufa
 1. **Ajustes → Dispositivos y servicios → Ayudantes → + Crear ayudante → Lista desplegable** (*Dropdown*).
 2. Rellena:
    - **Nombre:** `Cargador VE Modo parada`
-   - **Opciones**, escribe estas tres, **tal cual** (mayúsculas y tilde incluidas) y pulsa Intro tras cada una:
-     1. `Desactivada`
-     2. `Una vez`
-     3. `Cada día`
+   - **Opciones**: escribe estas tres, **tal cual** (mayúsculas y tilde incluidas), una a una, pulsando Intro (o el botón de añadir) después de cada una. Puedes copiar cada línea:
+
+     ```
+     Desactivada
+     Una vez
+     Cada día
+     ```
 3. Pulsa **Crear**. Se crea `input_select.cargador_ve_modo_parada`.
 4. *(Recomendado)* Ábrelo y deja seleccionada **Desactivada**.
 
@@ -169,14 +174,18 @@ Pulsa **Vista previa** y luego **Importar blueprint**.
 
 ### Paso 4. Crear la automatización
 
-Sigue la [sección 7](#7-cómo-crear-una-automatización-desde-un-blueprint) y elige **«Parar carga EV a una hora»**. Te pedirá tres cosas:
+Sigue la [sección 7](#7-cómo-crear-una-automatización-desde-un-blueprint) y elige **«Parar carga EV a una hora»**. Te pedirá:
 
 | Campo | Qué poner |
 |---|---|
 | Ayudante de hora de parada | `input_datetime.cargador_ve_hora_parada` |
 | Ayudante de modo de parada | `input_select.cargador_ve_modo_parada` |
-| Interruptor del cargador | El interruptor que enciende/apaga tu cargador |
-| Segundo cargador *(opcional)* | Si tienes dos cargadores, el segundo interruptor. Se apagan los dos a la hora de parada. |
+| Interruptores del cargador | El interruptor de tu cargador. Si tienes **dos o más cargadores, elige todos**: a la hora de parada se apagan los que estén encendidos. |
+| Móviles a avisar *(opcional)* | Un desplegable con los móviles que tienen la app de Home Assistant. Puedes elegir **uno o varios**. Si no quieres aviso, déjalo vacío. |
+
+**Qué te avisa el móvil:** qué cargadores se han parado y si la programación sigue activa («Cada día») o se ha desactivado («Una vez»). Si a esa hora no había ninguna carga en marcha, el aviso lo dice.
+
+> Para recibir avisos, tu móvil debe tener una entidad `notify.…` (se crea sola con la app). Para comprobarlo: **Ajustes → Dispositivos y servicios → Dispositivos →** tu móvil → debe aparecer una entidad `notify`.
 
 ### Paso 5. Activarlo en la tarjeta
 
