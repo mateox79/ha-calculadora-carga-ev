@@ -1,75 +1,273 @@
-# Calculadora Carga EV para Home Assistant
+# Calculadora Carga EV (Home Assistant)
 
 [![Abrir en HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mateox79&repository=ha-calculadora-carga-ev&category=plugin)
 
-Tarjeta personalizada para Home Assistant, con **editor visual integrado**, que calcula para tu vehículo eléctrico:
+Tarjeta personalizada para Home Assistant, con **editor visual**, que calcula para tu coche eléctrico:
 
-- el **tiempo de carga** restante,
-- la **energía** consumida de la red,
-- el **coste estimado**,
-- las **horas de inicio y fin** de la carga,
+- ⏱️ **Tiempo de carga** (con minutos extra de balanceo al 100 %).
+- ⚡ **Potencia** de red y la que llega a la batería.
+- 💶 **Coste estimado** de la carga.
+- 🕒 **Hora de fin** (si enchufo a las…) u **hora de inicio** (si quiero que termine a las…).
+- 🔋 **Parar la carga al llegar a un %** *(opcional)*.
+- ⏰ **Parar la carga a una hora** *(opcional)*: **una sola vez** o **todos los días**, lo eliges en la propia tarjeta.
 
-y además permite fijar el **porcentaje límite de parada** de la carga.
+![Captura](https://github.com/mateox79/ha-calculadora-carga-ev/raw/cce44821bf955f48bc984173c56e1135d025fcb5/img/Screenshot_20261213_223056_Home%20Assistant.jpg)
 
-![Captura de la tarjeta](img/Screenshot_20261213_223056_Home%20Assistant.jpg)
-
----
-
-## Contenido
-
-1. [Instalación](#1-instalación)
-2. [Configuración](#2-configuración)
-3. [Opciones](#3-opciones)
-4. [Parada automática de la carga (Blueprint)](#4-parada-automática-de-la-carga-blueprint)
-5. [Problemas frecuentes](#5-problemas-frecuentes)
+> **Importante:** una tarjeta solo se ve en pantalla; no puede apagar nada si cierras la app. Por eso, para que la carga **pare de verdad**, cada opción de parada necesita su **ayudante** (donde la tarjeta guarda el ajuste) y su **automatización** (la que apaga el cargador). Abajo tienes todos los pasos.
 
 ---
 
-## 1. Instalación
+## Índice
 
-### Con HACS o el Marketplace de Home Assistant (recomendado)
-
-1. Pulsa el botón **Abrir en HACS** de arriba, o añade `https://github.com/mateox79/ha-calculadora-carga-ev` como repositorio personalizado de tipo **Dashboard**.
-2. Descarga la tarjeta.
-3. Recarga el navegador con la caché limpia. En la app del móvil: **Ajustes → Restablecer caché del frontend**.
-
-### Manual
-
-1. Descarga `calculadora-carga-ev.js` y cópialo en `config/www/`.
-2. Añade el recurso en **Ajustes → Paneles de control → ⋮ → Recursos**:
-   - URL: `/local/calculadora-carga-ev.js`
-   - Tipo: **Módulo JavaScript**
-3. Recarga el navegador con la caché limpia.
+1. [Qué quieres usar](#1-qué-quieres-usar)
+2. [Instalar la tarjeta](#2-instalar-la-tarjeta)
+3. [Añadir la tarjeta al panel](#3-añadir-la-tarjeta-al-panel)
+4. [Opción A: solo calculadora (sin parar nada)](#4-opción-a-solo-calculadora-sin-parar-nada)
+5. [Opción B: parar al llegar a un porcentaje](#5-opción-b-parar-al-llegar-a-un-porcentaje)
+6. [Opción C: parar a una hora (una vez o cada día)](#6-opción-c-parar-a-una-hora-una-vez-o-cada-día)
+7. [Cómo crear una automatización desde un blueprint](#7-cómo-crear-una-automatización-desde-un-blueprint)
+8. [Todas las opciones de la tarjeta](#8-todas-las-opciones-de-la-tarjeta)
+9. [Ejemplos de YAML](#9-ejemplos-de-yaml)
+10. [Problemas frecuentes](#10-problemas-frecuentes)
 
 ---
 
-## 2. Configuración
+## 1. Qué quieres usar
 
-### Con el editor visual
+Puedes usar solo una parte. Elige y salta a ese apartado:
 
-**Editar panel → + Añadir tarjeta → Calculadora Carga EV** y elige tus entidades.
+| Quiero… | Necesito | Apartado |
+|---|---|---|
+| Solo calcular tiempo, coste y horarios | Nada más que la tarjeta | [4](#4-opción-a-solo-calculadora-sin-parar-nada) |
+| Que la carga pare al llegar a un % (ej. 80 %) | 1 ayudante + 1 automatización | [5](#5-opción-b-parar-al-llegar-a-un-porcentaje) |
+| Que la carga pare a una hora (ej. 07:00) | 2 ayudantes + 1 automatización | [6](#6-opción-c-parar-a-una-hora-una-vez-o-cada-día) |
+| Las dos paradas a la vez | Todo lo anterior | [5](#5-opción-b-parar-al-llegar-a-un-porcentaje) y [6](#6-opción-c-parar-a-una-hora-una-vez-o-cada-día) |
 
-### Con YAML
+Cada parada se activa o desactiva con **su propio interruptor** en el editor visual de la tarjeta.
 
-Ejemplo completo:
+> Requisitos: Home Assistant **2024.10 o superior** y [HACS](https://hacs.xyz) instalado.
+
+---
+
+## 2. Instalar la tarjeta
+
+1. Pulsa el botón azul **Abrir en HACS** de arriba. (O en HACS: ⋮ → *Repositorios personalizados* → pega `https://github.com/mateox79/ha-calculadora-carga-ev` → tipo **Dashboard**.)
+2. Pulsa **Descargar**.
+3. **Recarga la caché del navegador** (en el móvil, cierra del todo la app y vuelve a abrirla).
+
+---
+
+## 3. Añadir la tarjeta al panel
+
+1. Abre el panel donde la quieras y pulsa el lápiz ✏️ (**Editar panel**).
+2. Pulsa **+ Añadir tarjeta** y busca **Calculadora Carga EV**.
+3. Rellena las entidades en el **editor visual** (todas son opcionales: si las dejas vacías, la tarjeta funciona como simulador manual).
+4. Pulsa **Guardar**.
+
+---
+
+## 4. Opción A: solo calculadora (sin parar nada)
+
+No necesitas ayudantes ni automatizaciones. En el editor visual:
+
+1. Desactiva **«Mostrar bloque de límite de parada automática (por %)»**.
+2. Deja desactivado **«Mostrar bloque de parada a una hora»**.
+3. Rellena, si quieres que se lea solo del coche: el sensor de batería, la intensidad del cargador y el sensor de precio.
+4. Ajusta la capacidad de tu batería (kWh), la tensión y la eficiencia.
+
+---
+
+## 5. Opción B: parar al llegar a un porcentaje
+
+La tarjeta tiene un deslizador **«Parar la carga al llegar a»**. Al soltarlo guarda el valor en un ayudante, y una automatización apaga el cargador cuando la batería llega a ese %.
+
+### Paso 1. Crear el ayudante (número)
+
+1. Ve a **Ajustes → Dispositivos y servicios → Ayudantes**.
+2. Pulsa **+ Crear ayudante → Número**.
+3. Rellena:
+   - **Nombre:** `Cargador VE Objetivo`
+   - **Mínimo:** `80` · **Máximo:** `100` · **Paso:** `1`
+   - **Unidad de medida:** `%`
+4. Pulsa **Crear**. Se crea la entidad `input_number.cargador_ve_objetivo`.
+
+> 💡 El identificador sale del nombre. Para comprobarlo: pulsa el ayudante → ⚙️ → mira **ID de la entidad**. Si te sale otro, usa ese en los pasos siguientes.
+
+### Paso 2. Importar el blueprint
+
+Pulsa este botón (te abrirá tu Home Assistant):
+
+[![Importar blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fmateox79%2Fha-calculadora-carga-ev%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fparar_carga_ev.yaml)
+
+Pulsa **Vista previa** y luego **Importar blueprint**.
+
+### Paso 3. Crear la automatización
+
+Sigue la guía de la [sección 7](#7-cómo-crear-una-automatización-desde-un-blueprint) y elige el blueprint de **parar carga EV**. Te pedirá:
+
+- El **sensor de batería** de tu coche.
+- El ayudante `input_number.cargador_ve_objetivo`.
+- El **interruptor del cargador**.
+
+> Si fijas el objetivo en **100 %**, la automatización no corta la corriente: el coche termina solo y balancea las celdas.
+
+### Paso 4. Activarlo en la tarjeta
+
+En el editor visual de la tarjeta:
+
+1. Activa **«Mostrar bloque de límite de parada automática (por %)»**.
+2. En **«Ayudante límite de parada»** elige `input_number.cargador_ve_objetivo`.
+3. En **«Interruptor del cargador»** elige tu interruptor.
+4. *(Opcional)* **«Mínimo del deslizador de parada»**: el valor más bajo que se podrá elegir (por defecto 80 %).
+
+---
+
+## 6. Opción C: parar a una hora (una vez o cada día)
+
+La tarjeta muestra un bloque **«Parar la carga a las»** con la hora y tres botones:
+
+| Botón | Qué hace |
+|---|---|
+| **No parar** | No para por hora (el ajuste queda guardado pero apagado). |
+| **Una vez** | Para la carga a esa hora **una sola vez** y se vuelve a poner en *No parar*. Ideal para “hoy quiero que acabe a las 7:00”. |
+| **Cada día** | Para la carga **todos los días** a esa hora. Ideal para una rutina fija. |
+
+Además, la tarjeta te avisa de a qué batería llegarías a esa hora si enchufas ahora, y si **no llegarías al objetivo** que has marcado.
+
+### Paso 1. Crear el ayudante de la hora
+
+1. **Ajustes → Dispositivos y servicios → Ayudantes → + Crear ayudante → Fecha y/o hora**.
+2. Rellena:
+   - **Nombre:** `Cargador VE Hora parada`
+   - Activa **Hora** y **desactiva Fecha** (tiene que ser **solo hora**).
+3. Pulsa **Crear**. Se crea `input_datetime.cargador_ve_hora_parada`.
+
+### Paso 2. Crear el ayudante del modo
+
+1. **Ajustes → Dispositivos y servicios → Ayudantes → + Crear ayudante → Lista desplegable** (*Dropdown*).
+2. Rellena:
+   - **Nombre:** `Cargador VE Modo parada`
+   - **Opciones**, escribe estas tres, **tal cual** (mayúsculas y tilde incluidas) y pulsa Intro tras cada una:
+     1. `Desactivada`
+     2. `Una vez`
+     3. `Cada día`
+3. Pulsa **Crear**. Se crea `input_select.cargador_ve_modo_parada`.
+4. *(Recomendado)* Ábrelo y deja seleccionada **Desactivada**.
+
+> ⚠️ Si las opciones no se llaman exactamente así, la tarjeta y la automatización no se entenderán. La tarjeta te avisará con un mensaje.
+
+### Paso 3. Importar el blueprint
+
+[![Importar blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fmateox79%2Fha-calculadora-carga-ev%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fparar_carga_hora_ev.yaml)
+
+Pulsa **Vista previa** y luego **Importar blueprint**.
+
+### Paso 4. Crear la automatización
+
+Sigue la [sección 7](#7-cómo-crear-una-automatización-desde-un-blueprint) y elige **«Parar carga EV a una hora»**. Te pedirá tres cosas:
+
+| Campo | Qué poner |
+|---|---|
+| Ayudante de hora de parada | `input_datetime.cargador_ve_hora_parada` |
+| Ayudante de modo de parada | `input_select.cargador_ve_modo_parada` |
+| Interruptor del cargador | El interruptor que enciende/apaga tu cargador |
+
+### Paso 5. Activarlo en la tarjeta
+
+En el editor visual de la tarjeta:
+
+1. Activa **«Mostrar bloque de parada a una hora»**.
+2. Elige el **ayudante hora de parada** (`input_datetime…`).
+3. Elige el **ayudante modo de parada** (`input_select…`).
+
+### Cómo se usa
+
+1. Pon la hora en el campo grande de la derecha.
+2. Pulsa **Una vez** o **Cada día**.
+3. Debajo verás un mensaje, por ejemplo: *«Parará mañana a las 07:30 y después se desactivará»*.
+
+---
+
+## 7. Cómo crear una automatización desde un blueprint
+
+Vale para los dos blueprints:
+
+1. Ve a **Ajustes → Automatizaciones y escenas**.
+2. Pulsa **+ Crear automatización**.
+3. Elige tu blueprint en la lista (**«Parar carga EV…»** o **«Parar carga EV a una hora…»**).
+4. Rellena los campos que te pide (selecciona las entidades en los desplegables).
+5. Pulsa **Guardar** y ponle un nombre.
+6. Comprueba que está **activada** (el interruptor de la lista, en azul).
+
+> El texto de los menús puede variar un poco según tu versión de Home Assistant.
+
+---
+
+## 8. Todas las opciones de la tarjeta
+
+Todas se rellenan desde el editor visual. En YAML son estas:
+
+| Opción | Por defecto | Para qué sirve |
+|---|---|---|
+| `show_stop_control` | `true` | Muestra el bloque **parar por %**. |
+| `show_stop_time` | `false` | Muestra el bloque **parar a una hora**. |
+| `battery_entity` | — | Sensor de batería del coche (%). |
+| `current_entity` | — | Intensidad del cargador (A). |
+| `stop_soc_entity` | — | Ayudante `input_number` del límite de parada (%). |
+| `charger_switch` | — | Interruptor del cargador (se usa para mostrar si está encendido). |
+| `stop_time_entity` | — | Ayudante `input_datetime` (solo hora) de la parada por hora. |
+| `stop_time_mode_entity` | — | Ayudante `input_select` con `Desactivada` / `Una vez` / `Cada día`. |
+| `price_entity` | — | Sensor del precio de la electricidad (€/kWh). |
+| `fixed_price` | `0.15` | Precio por defecto si no hay sensor. |
+| `currency` | `€` | Símbolo de moneda. |
+| `battery_capacity` | `60.0` | Capacidad útil de la batería (kWh). |
+| `voltage` | `230` | Tensión de red (V). |
+| `efficiency` | `0.90` | Eficiencia de carga (0.90 = 90 %). |
+| `balance_minutes` | `10` | Minutos extra de balanceo al cargar al 100 %. |
+| `min_stop_soc` | `80` | Mínimo del deslizador de parada (%). |
+| `min_current` | `6` | Mínimo del deslizador de intensidad (A). |
+| `max_current` | `32` | Máximo del deslizador de intensidad (A). |
+| `default_current` | `10` | Intensidad que aparece al abrir (A). |
+
+---
+
+## 9. Ejemplos de YAML
+
+**Completo (parar por % y por hora):**
 
 ```yaml
 type: custom:calculadora-carga-ev
+show_stop_control: true
+show_stop_time: true
 battery_entity: sensor.deepal_nivel_de_bateria
 current_entity: number.cargadorve_local_charge_current
 stop_soc_entity: input_number.cargador_ve_objetivo
 charger_switch: switch.cargador_ve_switch
+stop_time_entity: input_datetime.cargador_ve_hora_parada
+stop_time_mode_entity: input_select.cargador_ve_modo_parada
 price_entity: sensor.precio_kwh
 fixed_price: 0.15
 currency: "€"
 battery_capacity: 68.8
-max_current: 18
 voltage: 230
 efficiency: 0.90
 balance_minutes: 10
 ```
 
-Ejemplo mínimo, sin el control de parada:
+**Solo parar a una hora (sin parar por %):**
+
+```yaml
+type: custom:calculadora-carga-ev
+show_stop_control: false
+show_stop_time: true
+stop_time_entity: input_datetime.cargador_ve_hora_parada
+stop_time_mode_entity: input_select.cargador_ve_modo_parada
+battery_entity: sensor.bateria_coche
+battery_capacity: 60.0
+fixed_price: 0.15
+```
+
+**Solo calculadora:**
 
 ```yaml
 type: custom:calculadora-carga-ev
@@ -81,65 +279,21 @@ fixed_price: 0.15
 
 ---
 
-## 3. Opciones
+## 10. Problemas frecuentes
 
-| Opción | Ejemplo | Descripción |
-| --- | --- | --- |
-| `battery_entity` | `sensor.bateria_coche` | Sensor con el porcentaje actual de batería del coche. |
-| `battery_capacity` | `68.8` | Capacidad de la batería en kWh. |
-| `current_entity` | `number.cargadorve_local_charge_current` | Entidad `number` que fija la corriente de carga (A) del cargador. |
-| `max_current` | `18` | Corriente máxima de carga en amperios. |
-| `voltage` | `230` | Tensión de red en voltios. |
-| `efficiency` | `0.90` | Rendimiento de la carga, entre 0 y 1 (0.90 = 90 %). |
-| `balance_minutes` | `10` | Minutos de margen para el balanceo de celdas al llegar al 100 %. |
-| `price_entity` | `sensor.precio_kwh` | Sensor con el precio del kWh. |
-| `fixed_price` | `0.15` | Precio fijo del kWh. |
-| `currency` | `"€"` | Símbolo de la moneda que se muestra. |
-| `charger_switch` | `switch.cargador_ve_switch` | Interruptor que activa o corta la carga. |
-| `stop_soc_entity` | `input_number.cargador_ve_objetivo` | Ayudante numérico con el porcentaje límite de parada. |
-| `show_stop_control` | `false` | Si es `false`, oculta el control del porcentaje de parada. |
+| Síntoma | Causa y solución |
+|---|---|
+| No aparece la tarjeta al añadirla | Recarga la caché del navegador (o cierra y abre la app). |
+| *«No leo input_datetime…»* | El ayudante no existe o su ID es distinto. Revisa el ID en **Ayudantes → ⚙️**. Debe ser de **solo hora**. |
+| *«No leo un modo válido…»* | Las opciones del desplegable no se llaman exactamente `Desactivada`, `Una vez`, `Cada día`. |
+| La tarjeta muestra “Parará…” pero no para | Falta la **automatización** (sección 7), o está desactivada, o has elegido otro interruptor. |
+| Con **Una vez**, mañana no para | Es lo normal: tras parar se pone en *No parar*. Usa **Cada día** si quieres repetir. |
+| La hora no se guarda | Comprueba que el ayudante de hora no tenga *Fecha* activada. |
+| En el editor no veo los campos de hora | Activa antes **«Mostrar bloque de parada a una hora»**: los campos aparecen al activarlo. |
+| La estimación “llegarías a ≈X %” no coincide | Es aproximada: supone intensidad constante, enchufando ahora y sin tener en cuenta la curva de carga del coche. |
 
----
+### Notas
 
-## 4. Parada automática de la carga (Blueprint)
-
-La tarjeta fija el porcentaje límite, pero quien corta la corriente es una automatización. Este repositorio incluye un Blueprint que lo hace.
-
-1. Crea un ayudante en **Ajustes → Dispositivos y servicios → Ayudantes → + Crear ayudante → Número**:
-   - **Nombre:** `Cargador VE Objetivo` (`input_number.cargador_ve_objetivo`)
-   - **Mínimo:** `80` · **Máximo:** `100` · **Paso:** `1` · **Unidad:** `%`
-2. Importa el Blueprint con un clic:
-
-   [![Importar Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fmateox79%2Fha-calculadora-carga-ev%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fparar_carga_ev.yaml)
-
-3. Crea una automatización desde el Blueprint y selecciona:
-   - el sensor de batería del coche,
-   - el ayudante `input_number.cargador_ve_objetivo`,
-   - el interruptor del cargador,
-   - opcionalmente, un servicio de notificación, por ejemplo `notify.mobile_app_tu_movil`.
-
-**Qué hace el Blueprint:**
-
-- Apaga el interruptor del cargador cuando la batería alcanza o supera el porcentaje objetivo.
-- Con el objetivo en **100 %** no corta la corriente, para que el coche termine y balancee las celdas.
-- Si el sensor de batería no está disponible, no corta la carga.
-- Envía una notificación al móvil si configuras el servicio.
-
----
-
-## 5. Problemas frecuentes
-
-**La tarjeta no aparece en la lista de tarjetas.**
-Comprueba que el recurso está registrado como *Módulo JavaScript* y recarga con la caché limpia.
-
-**La tarjeta muestra un error de configuración.**
-Revisa que los nombres de las entidades existen en **Herramientas para desarrolladores → Estados**.
-
-**No se corta la carga al llegar al objetivo.**
-Comprueba que has creado la automatización a partir del Blueprint (importarlo no basta) y que el objetivo no está en 100 %.
-
----
-
-## Contribuir
-
-Los comentarios y las propuestas son bienvenidos en [Issues](https://github.com/mateox79/ha-calculadora-carga-ev/issues).
+- La parada por hora se comprueba al **minuto** exacto de la hora elegida.
+- Si en ese momento el coche ya está parado o desenchufado, el interruptor se apaga igualmente y, en modo **Una vez**, el ajuste se desactiva.
+- Si Home Assistant está reiniciándose justo a la hora de parada, esa parada no se ejecutará.
