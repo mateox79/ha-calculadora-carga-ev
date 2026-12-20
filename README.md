@@ -103,11 +103,16 @@ Pulsa **Vista previa** y luego **Importar blueprint**.
 
 ### Paso 3. Crear la automatización
 
-Sigue la guía de la [sección 7](#7-cómo-crear-una-automatización-desde-un-blueprint) y elige el blueprint de **parar carga EV**. Te pedirá:
+Sigue la guía de la [sección 7](#7-cómo-crear-una-automatización-desde-un-blueprint) y elige el blueprint de **parar carga EV al alcanzar porcentaje**. Te pedirá:
 
-- El **sensor de batería** de tu coche.
-- El ayudante `input_number.cargador_ve_objetivo`.
-- El **interruptor del cargador**.
+| Campo | Qué poner |
+|---|---|
+| Sensor de batería del coche | El sensor del % de batería de tu coche. |
+| Objetivo de parada | El ayudante `input_number.cargador_ve_objetivo`. |
+| Interruptores del cargador | El interruptor de tu cargador. Si tienes **dos o más cargadores, elige todos**: al llegar al objetivo se apagarán los que estén encendidos. |
+| Móviles a avisar *(opcional)* | Un desplegable con los móviles que tienen la app de Home Assistant. Puedes elegir **uno o varios**. Si no quieres aviso, déjalo vacío. |
+
+**Cómo decide cuándo parar:** corta cuando la batería **cruza** el objetivo mientras carga (por ejemplo, pasa de 79 % a 80 % con el objetivo en 80 %). Si pones un objetivo que ya está por debajo de la batería actual, no corta nada. En el aviso del móvil te dice qué cargadores ha parado.
 
 > Si fijas el objetivo en **100 %**, la automatización no corta la corriente: el coche termina solo y balancea las celdas.
 
@@ -117,7 +122,7 @@ En el editor visual de la tarjeta:
 
 1. Activa **«Mostrar bloque de límite de parada automática (por %)»**.
 2. En **«Ayudante límite de parada»** elige `input_number.cargador_ve_objetivo`.
-3. En **«Interruptor del cargador»** elige tu interruptor.
+3. En **«Interruptor del cargador»** elige tu interruptor. Si tienes dos cargadores, elige el segundo en **«Interruptor del segundo cargador»** (la tarjeta muestra el estado de los dos).
 4. *(Opcional)* **«Mínimo del deslizador de parada»**: el valor más bajo que se podrá elegir (por defecto 80 %).
 
 ---
@@ -148,14 +153,9 @@ Además, la tarjeta te avisa de a qué batería llegarías a esa hora si enchufa
 2. Rellena:
    - **Nombre:** `Cargador VE Modo parada`
    - **Opciones**, escribe estas tres, **tal cual** (mayúsculas y tilde incluidas) y pulsa Intro tras cada una:
-     
-      `Desactivada`
-     
-      `Una vez`
-     
-      `Cada día`
-
-     
+     1. `Desactivada`
+     2. `Una vez`
+     3. `Cada día`
 3. Pulsa **Crear**. Se crea `input_select.cargador_ve_modo_parada`.
 4. *(Recomendado)* Ábrelo y deja seleccionada **Desactivada**.
 
@@ -176,6 +176,7 @@ Sigue la [sección 7](#7-cómo-crear-una-automatización-desde-un-blueprint) y e
 | Ayudante de hora de parada | `input_datetime.cargador_ve_hora_parada` |
 | Ayudante de modo de parada | `input_select.cargador_ve_modo_parada` |
 | Interruptor del cargador | El interruptor que enciende/apaga tu cargador |
+| Segundo cargador *(opcional)* | Si tienes dos cargadores, el segundo interruptor. Se apagan los dos a la hora de parada. |
 
 ### Paso 5. Activarlo en la tarjeta
 
@@ -220,6 +221,7 @@ Todas se rellenan desde el editor visual. En YAML son estas:
 | `current_entity` | — | Intensidad del cargador (A). |
 | `stop_soc_entity` | — | Ayudante `input_number` del límite de parada (%). |
 | `charger_switch` | — | Interruptor del cargador (se usa para mostrar si está encendido). |
+| `charger_switch_2` | — | Segundo interruptor de cargador (opcional). La tarjeta muestra el estado de los dos. |
 | `stop_time_entity` | — | Ayudante `input_datetime` (solo hora) de la parada por hora. |
 | `stop_time_mode_entity` | — | Ayudante `input_select` con `Desactivada` / `Una vez` / `Cada día`. |
 | `price_entity` | — | Sensor del precio de la electricidad (€/kWh). |
@@ -293,6 +295,8 @@ fixed_price: 0.15
 | *«No leo un modo válido…»* | Las opciones del desplegable no se llaman exactamente `Desactivada`, `Una vez`, `Cada día`. |
 | La tarjeta muestra “Parará…” pero no para | Falta la **automatización** (sección 7), o está desactivada, o has elegido otro interruptor. |
 | Con **Una vez**, mañana no para | Es lo normal: tras parar se pone en *No parar*. Usa **Cada día** si quieres repetir. |
+| No me llega el aviso al móvil | Comprueba que tu móvil sale marcado en **Móviles a avisar** y que la app tiene las notificaciones permitidas en el móvil. |
+| Tengo una automatización creada con una versión antigua del blueprint | Bórrala y créala de nuevo con el blueprint actualizado (los campos de interruptores y de móviles han cambiado). |
 | La hora no se guarda | Comprueba que el ayudante de hora no tenga *Fecha* activada. |
 | En el editor no veo los campos de hora | Activa antes **«Mostrar bloque de parada a una hora»**: los campos aparecen al activarlo. |
 | La estimación “llegarías a ≈X %” no coincide | Es aproximada: supone intensidad constante, enchufando ahora y sin tener en cuenta la curva de carga del coche. |
