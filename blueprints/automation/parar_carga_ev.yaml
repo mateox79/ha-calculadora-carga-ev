@@ -1,7 +1,14 @@
 blueprint:
   name: "Parar carga EV al alcanzar porcentaje objetivo"
-  description: "Apaga automáticamente el interruptor del cargador cuando la batería del vehículo alcanza el porcentaje configurado (excepto si está al 100% para permitir el balanceo de celdas)."
+  description: >
+    Apaga automáticamente el interruptor del cargador cuando la batería del
+    vehículo alcanza el porcentaje configurado (excepto si está al 100% para
+    permitir el balanceo de celdas).
+
+
+    Opcionalmente avisa a uno o varios móviles con la app de Home Assistant.
   domain: automation
+  source_url: https://github.com/mateox79/ha-calculadora-carga-ev/blob/main/blueprints/automation/parar_carga_ev.yaml
   input:
     battery_entity:
       name: "Sensor de batería del coche (%)"
@@ -28,9 +35,22 @@ blueprint:
           domain:
             - switch
             - input_boolean
+    notify_devices:
+      name: "Móviles a avisar (opcional)"
+      description: >
+        Elige uno o varios móviles con la app de Home Assistant para recibir un
+        aviso cuando se pare la carga. Déjalo vacío si no quieres notificación.
+      default: []
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+          multiple: true
     notify_service:
-      name: "Servicio de notificación móvil (opcional)"
-      description: "Ej. notify.mobile_app_tu_movil (déjalo vacío si no quieres notificación)."
+      name: "Servicio de notificación manual (opcional, avanzado)"
+      description: >
+        Solo si tu móvil no aparece en la lista de arriba. Ej.
+        notify.mobile_app_tu_movil. Déjalo vacío si no lo necesitas.
       default: ""
       selector:
         text: {}
@@ -43,28 +63,41 @@ variables:
   var_switch: !input charger_switch
   var_notify: !input notify_service
 
-trigger:
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: !input battery_entity
-  - platform: state
+  - trigger: state
     entity_id: !input stop_soc_entity
 
-condition:
+conditions:
   - condition: template
     value_template: >
       {% set bat = states(var_battery) | float(-1) %}
       {% set obj = states(var_target) | float(100) %}
       {{ is_state(var_switch, 'on') and bat >= 0 and obj < 100 and bat >= obj }}
 
-action:
-  - service: homeassistant.turn_off
+actions:
+  - action: homeassistant.turn_off
     target:
       entity_id: !input charger_switch
+
+  # Aviso a los móviles elegidos en la lista (puede haber varios).
+  - repeat:
+      for_each: !input notify_devices
+      sequence:
+        - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
+          continue_on_error: true
+          data:
+            title: "Carga EV completada"
+            message: "Batería al {{ states(var_battery) }}% (objetivo {{ states(var_target) | int }}%). Cargador detenido automáticamente."
+
+  # Aviso manual (opcional): servicio escrito a mano.
   - if:
       - condition: template
         value_template: "{{ var_notify | string | trim != '' }}"
     then:
-      - service: "{{ var_notify | string | trim }}"
+      - action: "{{ var_notify | string | trim }}"
+        continue_on_error: true
         data:
           title: "Carga EV completada"
           message: "Batería al {{ states(var_battery) }}% (objetivo {{ states(var_target) | int }}%). Cargador detenido automáticamente."
