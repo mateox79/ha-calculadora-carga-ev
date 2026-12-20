@@ -1,12 +1,15 @@
 blueprint:
   name: "Parar carga EV al alcanzar porcentaje objetivo"
   description: >
-    Apaga automáticamente el interruptor del cargador cuando la batería del
-    vehículo alcanza el porcentaje configurado (excepto si está al 100% para
-    permitir el balanceo de celdas).
+    Apaga automáticamente el interruptor del cargador que esté encendido cuando
+    la batería del vehículo cruza de forma ascendente el porcentaje configurado
+    (de estar por debajo a igualarlo o superarlo).
 
 
-    Opcionalmente avisa a uno o varios móviles con la app de Home Assistant.
+    No detiene la carga si ya estaba igual o por encima del objetivo ni cuando
+    el objetivo está al 100% (para permitir el balanceo de celdas). Admite uno o
+    varios cargadores y opcionalmente avisa a uno o varios móviles con la app
+    de Home Assistant.
   domain: automation
   source_url: https://github.com/mateox79/ha-calculadora-carga-ev/blob/main/blueprints/automation/parar_carga_ev.yaml
   input:
@@ -27,11 +30,12 @@ blueprint:
           domain:
             - input_number
             - number
-    charger_switch:
-      name: "Interruptor del cargador"
-      description: "Switch o input_boolean que corta o activa la carga del vehículo."
+    charger_switches:
+      name: "Interruptor(es) del cargador"
+      description: "Selecciona 1, 2 o más switches o input_boolean. Solo se apagará el que esté encendido al alcanzar el objetivo."
       selector:
         entity:
+          multiple: true
           domain:
             - switch
             - input_boolean
@@ -60,26 +64,36 @@ mode: single
 variables:
   var_battery: !input battery_entity
   var_target: !input stop_soc_entity
-  var_switch: !input charger_switch
+  var_switches: !input charger_switches
   var_notify: !input notify_service
 
 triggers:
   - trigger: state
     entity_id: !input battery_entity
-  - trigger: state
-    entity_id: !input stop_soc_entity
 
 conditions:
   - condition: template
-    value_template: >
-      {% set bat = states(var_battery) | float(-1) %}
+    value_template: >-
+      {% set prev = trigger.from_state.state | float(-1) if trigger.from_state is not none else -1 %}
+      {% set curr = trigger.to_state.state | float(-1) if trigger.to_state is not none else -1 %}
       {% set obj = states(var_target) | float(100) %}
-      {{ is_state(var_switch, 'on') and bat >= 0 and obj < 100 and bat >= obj }}
+      {% set encendidos = expand(var_switches) | selectattr('state', 'eq', 'on') | list %}
+      {{ encendidos | length > 0 and obj < 100 and prev >= 0 and curr >= 0 and prev < obj and curr >= obj }}
 
 actions:
-  - action: homeassistant.turn_off
-    target:
-      entity_id: !input charger_switch
+  - variables:
+      encendidos: >-
+        {{ expand(var_switches) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}
+      nombres_detenidos: >-
+        {{ expand(var_switches) | selectattr('state', 'eq', 'on') | map(attribute='name') | join(', ') }}
+
+  - repeat:
+      for_each: "{{ encendidos }}"
+      sequence:
+        - action: homeassistant.turn_off
+          continue_on_error: true
+          target:
+            entity_id: "{{ repeat.item }}"
 
   # Aviso a los móviles elegidos en la lista (puede haber varios).
   - repeat:
@@ -89,7 +103,9 @@ actions:
           continue_on_error: true
           data:
             title: "Carga EV completada"
-            message: "Batería al {{ states(var_battery) }}% (objetivo {{ states(var_target) | int }}%). Cargador detenido automáticamente."
+            message: >-
+              Batería al {{ states(var_battery) }}% (objetivo {{ states(var_target) | int(0) }}%).
+              Detenido: {{ nombres_detenidos }}.
 
   # Aviso manual (opcional): servicio escrito a mano.
   - if:
@@ -100,4 +116,9 @@ actions:
         continue_on_error: true
         data:
           title: "Carga EV completada"
-          message: "Batería al {{ states(var_battery) }}% (objetivo {{ states(var_target) | int }}%). Cargador detenido automáticamente."
+          message: >-
+            Batería al {{ states(var_battery) }}% (objetivo {{ states(var_target) | int(0) }}%).
+            Detenido: {{ nombres_detenidos }}.
+
+  - delay:
+      seconds: 5
