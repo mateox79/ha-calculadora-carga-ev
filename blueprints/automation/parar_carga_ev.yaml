@@ -1,15 +1,19 @@
 blueprint:
   name: "Parar carga EV al alcanzar porcentaje objetivo"
   description: >
-    Apaga automáticamente el interruptor del cargador que esté encendido cuando
-    la batería del vehículo cruza de forma ascendente el porcentaje configurado
-    (de estar por debajo a igualarlo o superarlo).
+    Apaga el interruptor (o los interruptores) del cargador cuando la batería
+    del vehículo **llega** al porcentaje objetivo que fijas en la tarjeta
+    **Calculadora Carga EV**.
 
 
-    No detiene la carga si ya estaba igual o por encima del objetivo ni cuando
-    el objetivo está al 100% (para permitir el balanceo de celdas). Admite uno o
-    varios cargadores y opcionalmente avisa a uno o varios móviles con la app
-    de Home Assistant.
+    - Solo para si el cargador está encendido y la batería **cruza** el
+    objetivo mientras carga (si el objetivo ya estaba por debajo de la batería,
+    no corta nada).
+
+    - Con el objetivo al **100 %** no corta la corriente, para permitir el
+    balanceo de celdas.
+
+    - Puede avisar a uno o varios móviles con la app de Home Assistant.
   domain: automation
   source_url: https://github.com/mateox79/ha-calculadora-carga-ev/blob/main/blueprints/automation/parar_carga_ev.yaml
   input:
@@ -31,8 +35,10 @@ blueprint:
             - input_number
             - number
     charger_switches:
-      name: "Interruptor(es) del cargador"
-      description: "Selecciona 1, 2 o más switches o input_boolean. Solo se apagará el que esté encendido al alcanzar el objetivo."
+      name: "Interruptores del cargador"
+      description: >
+        Elige el interruptor de tu cargador. Si tienes **más de uno**, elige
+        todos: al llegar al objetivo se apagarán los que estén encendidos.
       selector:
         entity:
           multiple: true
@@ -50,14 +56,6 @@ blueprint:
           filter:
             - integration: mobile_app
           multiple: true
-    notify_service:
-      name: "Servicio de notificación manual (opcional, avanzado)"
-      description: >
-        Solo si tu móvil no aparece en la lista de arriba. Ej.
-        notify.mobile_app_tu_movil. Déjalo vacío si no lo necesitas.
-      default: ""
-      selector:
-        text: {}
 
 mode: single
 
@@ -65,15 +63,16 @@ variables:
   var_battery: !input battery_entity
   var_target: !input stop_soc_entity
   var_switches: !input charger_switches
-  var_notify: !input notify_service
 
 triggers:
   - trigger: state
     entity_id: !input battery_entity
 
 conditions:
+  # Solo cuando la batería CRUZA el objetivo (antes por debajo, ahora igual o por encima),
+  # hay algún cargador encendido y el objetivo no es el 100 %.
   - condition: template
-    value_template: >-
+    value_template: >
       {% set prev = trigger.from_state.state | float(-1) if trigger.from_state is not none else -1 %}
       {% set curr = trigger.to_state.state | float(-1) if trigger.to_state is not none else -1 %}
       {% set obj = states(var_target) | float(100) %}
@@ -81,11 +80,14 @@ conditions:
       {{ encendidos | length > 0 and obj < 100 and prev >= 0 and curr >= 0 and prev < obj and curr >= obj }}
 
 actions:
+  # Se guardan antes de apagar, para poder decir en el aviso cuáles se han parado.
   - variables:
-      encendidos: >-
-        {{ expand(var_switches) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}
-      nombres_detenidos: >-
-        {{ expand(var_switches) | selectattr('state', 'eq', 'on') | map(attribute='name') | join(', ') }}
+      encendidos: >
+        {{ expand(var_switches) | selectattr('state', 'eq', 'on')
+           | map(attribute='entity_id') | list }}
+      nombres_detenidos: >
+        {{ expand(var_switches) | selectattr('state', 'eq', 'on')
+           | map(attribute='name') | join(', ') }}
 
   - repeat:
       for_each: "{{ encendidos }}"
@@ -95,7 +97,7 @@ actions:
           target:
             entity_id: "{{ repeat.item }}"
 
-  # Aviso a los móviles elegidos en la lista (puede haber varios).
+  # Aviso a los móviles elegidos (puede haber varios).
   - repeat:
       for_each: !input notify_devices
       sequence:
@@ -104,21 +106,10 @@ actions:
           data:
             title: "Carga EV completada"
             message: >-
-              Batería al {{ states(var_battery) }}% (objetivo {{ states(var_target) | int(0) }}%).
+              Batería al {{ states(var_battery) | float(0) | round(0) | int }}%
+              (objetivo {{ states(var_target) | float(0) | round(0) | int }}%).
               Detenido: {{ nombres_detenidos }}.
 
-  # Aviso manual (opcional): servicio escrito a mano.
-  - if:
-      - condition: template
-        value_template: "{{ var_notify | string | trim != '' }}"
-    then:
-      - action: "{{ var_notify | string | trim }}"
-        continue_on_error: true
-        data:
-          title: "Carga EV completada"
-          message: >-
-            Batería al {{ states(var_battery) }}% (objetivo {{ states(var_target) | int(0) }}%).
-            Detenido: {{ nombres_detenidos }}.
-
+  # Pequeña espera para que no se vuelva a lanzar mientras se apaga el cargador.
   - delay:
       seconds: 5
