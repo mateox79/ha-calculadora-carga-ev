@@ -63,6 +63,7 @@ variables:
   var_battery: !input battery_entity
   var_target: !input stop_soc_entity
   var_switches: !input charger_switches
+  var_notify: !input notify_devices
 
 triggers:
   - trigger: state
@@ -98,17 +99,20 @@ actions:
             entity_id: "{{ repeat.item }}"
 
   # Aviso a los móviles elegidos (puede haber varios).
-  - repeat:
-      for_each: !input notify_devices
-      sequence:
-        - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
-          continue_on_error: true
-          data:
-            title: "Carga EV completada"
-            message: >-
-              Batería al {{ states(var_battery) | float(0) | round(0) | int }}%
-              (objetivo {{ states(var_target) | float(0) | round(0) | int }}%).
-              Detenido: {{ nombres_detenidos }}.
+  - if:
+      - condition: template
+        value_template: "{{ var_notify | length > 0 }}"
+    then:
+      - action: notify.send_message
+        continue_on_error: true
+        target:
+          device_id: !input notify_devices
+        data:
+          title: "Carga EV completada"
+          message: >-
+            Batería al {{ states(var_battery) | float(0) | round(0) | int }}%
+            (objetivo {{ states(var_target) | float(0) | round(0) | int }}%).
+            Detenido: {{ nombres_detenidos }}.
 
   # Pequeña espera para que no se vuelva a lanzar mientras se apaga el cargador.
   - delay:

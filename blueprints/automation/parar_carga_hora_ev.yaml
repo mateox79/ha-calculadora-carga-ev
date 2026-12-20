@@ -1,8 +1,8 @@
 blueprint:
   name: Parar carga EV a una hora (Calculadora Carga EV)
   description: >
-    Apaga el interruptor del cargador a la hora que elijas en la tarjeta
-    **Calculadora Carga EV**.
+    Apaga el interruptor (o los interruptores) del cargador a la hora que
+    elijas en la tarjeta **Calculadora Carga EV**.
 
 
     - **No parar**: no hace nada.
@@ -14,6 +14,9 @@ blueprint:
 
     Necesita dos ayudantes: uno de **Fecha y/o hora** (solo hora) y una **Lista
     desplegable** con las opciones exactas: `Desactivada`, `Una vez`, `Cada día`.
+
+
+    Opcionalmente avisa a uno o varios móviles con la app de Home Assistant.
   domain: automation
   source_url: https://github.com/mateox79/ha-calculadora-carga-ev/blob/main/blueprints/automation/parar_carga_hora_ev.yaml
   input:
@@ -31,16 +34,35 @@ blueprint:
       selector:
         entity:
           domain: input_select
-    cargador:
-      name: Interruptor del cargador
-      description: El interruptor que se apaga para parar la carga.
+    cargadores:
+      name: Interruptores del cargador
+      description: >
+        Elige el interruptor de tu cargador. Si tienes **más de uno**, elige
+        todos: a la hora de parada se apagarán los que estén encendidos.
       selector:
         entity:
+          multiple: true
           domain:
             - switch
             - input_boolean
+    notify_devices:
+      name: Móviles a avisar (opcional)
+      description: >
+        Elige uno o varios móviles con la app de Home Assistant para recibir un
+        aviso cuando se pare la carga. Déjalo vacío si no quieres notificación.
+      default: []
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+          multiple: true
 
 mode: single
+
+variables:
+  var_modo: !input modo_parada
+  var_cargadores: !input cargadores
+  var_notify: !input notify_devices
 
 triggers:
   - trigger: time
@@ -54,16 +76,55 @@ conditions:
       - "Cada día"
 
 actions:
-  - action: switch.turn_off
-    target:
-      entity_id: !input cargador
+  # Se guardan antes de apagar: qué cargadores estaban encendidos y en qué modo
+  # estaba la programación (después, "Una vez" se desactiva).
+  - variables:
+      encendidos: >
+        {{ expand(var_cargadores) | selectattr('state', 'eq', 'on')
+           | map(attribute='entity_id') | list }}
+      nombres_detenidos: >
+        {{ expand(var_cargadores) | selectattr('state', 'eq', 'on')
+           | map(attribute='name') | join(', ') }}
+      modo_inicial: "{{ states(var_modo) }}"
+
+  - repeat:
+      for_each: "{{ encendidos }}"
+      sequence:
+        - action: homeassistant.turn_off
+          continue_on_error: true
+          target:
+            entity_id: "{{ repeat.item }}"
+
+  # "Una vez": la programación se desactiva sola.
   - if:
-      - condition: state
-        entity_id: !input modo_parada
-        state: "Una vez"
+      - condition: template
+        value_template: "{{ modo_inicial == 'Una vez' }}"
     then:
       - action: input_select.select_option
         target:
           entity_id: !input modo_parada
         data:
           option: "Desactivada"
+
+  # Aviso a los móviles elegidos (puede haber varios).
+  - if:
+      - condition: template
+        value_template: "{{ var_notify | length > 0 }}"
+    then:
+      - action: notify.send_message
+        continue_on_error: true
+        target:
+          device_id: !input notify_devices
+        data:
+          title: "Parada de carga EV por hora"
+          message: >-
+            {%- if encendidos | length > 0 -%}
+              Detenida la carga por objetivo de hora ({{ nombres_detenidos }}).
+            {%- else -%}
+              A la hora de parada no había ninguna carga en marcha.
+            {%- endif %}
+            {% if modo_inicial == 'Una vez' -%}
+              Se ha desactivado para el resto de días.
+            {%- else -%}
+              Seguirá activa la programación para el resto de días.
+            {%- endif %}
