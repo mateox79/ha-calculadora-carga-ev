@@ -148,6 +148,7 @@ Además, la tarjeta te avisa de a qué batería llegarías a esa hora si enchufa
 2. Rellena:
    - **Nombre:** `Cargador VE Modo parada`
    - **Opciones**, escribe estas tres, **tal cual** (mayúsculas y tilde incluidas) y pulsa Intro tras cada una:
+     
       `Desactivada`
      
       `Una vez`
