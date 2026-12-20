@@ -1,0 +1,69 @@
+blueprint:
+  name: Parar carga EV a una hora (Calculadora Carga EV)
+  description: >
+    Apaga el interruptor del cargador a la hora que elijas en la tarjeta
+    **Calculadora Carga EV**.
+
+
+    - **No parar**: no hace nada.
+
+    - **Una vez**: apaga el cargador a esa hora y se desactiva sola (vuelve a "No parar").
+
+    - **Cada día**: apaga el cargador todos los días a esa hora.
+
+
+    Necesita dos ayudantes: uno de **Fecha y/o hora** (solo hora) y una **Lista
+    desplegable** con las opciones exactas: `Desactivada`, `Una vez`, `Cada día`.
+  domain: automation
+  source_url: https://github.com/mateox79/ha-calculadora-carga-ev/blob/main/blueprints/automation/parar_carga_hora_ev.yaml
+  input:
+    hora_parada:
+      name: Ayudante de hora de parada
+      description: Ayudante de tipo "Fecha y/o hora" con SOLO hora (input_datetime).
+      selector:
+        entity:
+          domain: input_datetime
+    modo_parada:
+      name: Ayudante de modo de parada
+      description: >
+        Ayudante de tipo "Lista desplegable" (input_select) con las opciones
+        exactas Desactivada, Una vez, Cada día.
+      selector:
+        entity:
+          domain: input_select
+    cargador:
+      name: Interruptor del cargador
+      description: El interruptor que se apaga para parar la carga.
+      selector:
+        entity:
+          domain:
+            - switch
+            - input_boolean
+
+mode: single
+
+triggers:
+  - trigger: time
+    at: !input hora_parada
+
+conditions:
+  - condition: state
+    entity_id: !input modo_parada
+    state:
+      - "Una vez"
+      - "Cada día"
+
+actions:
+  - action: switch.turn_off
+    target:
+      entity_id: !input cargador
+  - if:
+      - condition: state
+        entity_id: !input modo_parada
+        state: "Una vez"
+    then:
+      - action: input_select.select_option
+        target:
+          entity_id: !input modo_parada
+        data:
+          option: "Desactivada"
