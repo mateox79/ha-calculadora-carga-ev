@@ -10,6 +10,14 @@ Tarjeta personalizada para Home Assistant, con **editor visual**, que calcula pa
 - 🕒 **Hora de fin** (si enchufo a las…) u **hora de inicio** (si quiero que termine a las…).
 - 🔋 **Parar la carga al llegar a un %** *(opcional)*.
 - ⏰ **Parar la carga a una hora** *(opcional)*: **una sola vez** o **todos los días**, lo eliges en la propia tarjeta.
+- 🟢 **Estado del cargador** bien visible: una insignia verde si hay un cargador encendido, gris si está apagado.
+
+La tarjeta tiene **dos zonas** bien separadas:
+
+| Zona | Qué es |
+|---|---|
+| **Cargador y parada automática** *(fondo azulado)* | Lo que **sí actúa** sobre el cargador: estado, parar por %, parar por hora. Los cambios se aplican al pulsar **Guardar cambios**. |
+| **Calculadora** *(borde discontinuo)* | Solo **simulación**: batería, objetivo, intensidad, tiempo, horarios y coste. No cambia nada en el cargador. |
 
 ![Captura](https://github.com/mateox79/ha-calculadora-carga-ev/raw/cce44821bf955f48bc984173c56e1135d025fcb5/img/Screenshot_20261213_223056_Home%20Assistant.jpg)
 
@@ -64,22 +72,32 @@ Cada parada se activa o desactiva con **su propio interruptor** en el editor vis
 3. Rellena las entidades en el **editor visual** (todas son opcionales: si las dejas vacías, la tarjeta funciona como simulador manual).
 4. Pulsa **Guardar**.
 
+> **Importante:** en la zona *Cargador y parada automática*, mover el deslizador, cambiar la hora o elegir *Una vez / Cada día* **no cambia nada todavía**. Los cambios quedan como borrador (verás *«Hay cambios sin guardar»*) hasta que pulses **Guardar cambios**. Si te equivocas, **Descartar** vuelve a lo que había guardado.
+
 ---
 
 ## 4. Opción A: solo calculadora (sin parar nada)
 
 No necesitas ayudantes ni automatizaciones. En el editor visual:
 
-1. Desactiva **«Mostrar bloque de límite de parada automática (por %)»**.
+1. Desactiva **«Mostrar bloque de límite de parada automática (por %)»**. (Solo oculta el bloque en la tarjeta: **no desactiva ninguna automatización**; mira el aviso de abajo.)
 2. Deja desactivado **«Mostrar bloque de parada a una hora»**.
 3. Rellena, si quieres que se lea solo del coche: el sensor de batería, la intensidad del cargador y el sensor de precio.
 4. Ajusta la capacidad de tu batería (kWh), la tensión y la eficiencia.
+
+> ⚠️ **Ocultar un bloque en la tarjeta no desactiva su automatización.** Las automatizaciones de parada (por % y por hora) funcionan por su cuenta en Home Assistant, aunque la tarjeta no las muestre. Si ya tenías la parada por % creada y la dejaste, por ejemplo, en 90 %, seguirá parando al llegar al 90 % aunque ocultes el bloque. Para quitarla de verdad, haz **una** de estas cosas:
+>
+> - Antes de ocultar el bloque, pon el deslizador **«Parar la carga al llegar a»** en **100 %** (con 100 % no corta nada).
+> - O desactiva la automatización en **Ajustes → Automatizaciones y escenas** (interruptor de la lista).
+> - O bórrala.
+>
+> Con la parada por hora ocurre igual: déjala en **No parar** o desactiva su automatización.
 
 ---
 
 ## 5. Opción B: parar al llegar a un porcentaje
 
-La tarjeta tiene un deslizador **«Parar la carga al llegar a»**. Al soltarlo guarda el valor en un ayudante, y una automatización apaga el cargador cuando la batería llega a ese %.
+La tarjeta tiene un deslizador **«Parar la carga al llegar a»**. Al pulsar **Guardar cambios** guarda el valor en un ayudante, y una automatización apaga el cargador cuando la batería llega a ese %.
 
 ### Paso 1. Crear el ayudante (número)
 
@@ -199,7 +217,8 @@ En el editor visual de la tarjeta:
 
 1. Pon la hora en el campo grande de la derecha.
 2. Pulsa **Una vez** o **Cada día**.
-3. Debajo verás un mensaje, por ejemplo: *«Parará mañana a las 07:30 y después se desactivará»*.
+3. Debajo verás un mensaje, por ejemplo: *«Sin guardar · Parará mañana a las 07:30 y después se desactivará»*.
+4. Pulsa **Guardar cambios**. Hasta entonces es solo un borrador. Al guardar, el «Sin guardar» desaparece.
 
 ---
 
@@ -306,6 +325,10 @@ fixed_price: 0.15
 | Con **Una vez**, mañana no para | Es lo normal: tras parar se pone en *No parar*. Usa **Cada día** si quieres repetir. |
 | No me llega el aviso al móvil | Comprueba que tu móvil sale marcado en **Móviles a avisar** y que la app tiene las notificaciones permitidas en el móvil. |
 | Tengo una automatización creada con una versión antigua del blueprint | Bórrala y créala de nuevo con el blueprint actualizado (los campos de interruptores y de móviles han cambiado). |
+| Oculté el bloque de parada por % y sigue parando | Ocultar el bloque no desactiva la automatización. Pon el objetivo en **100 %** antes de ocultarlo, o desactiva/borra la automatización (apartado 4). |
+| No veo qué cargador está encendido | Arriba a la derecha de la zona *Cargador y parada automática* hay una insignia: **verde** *«Carga encendida (nombre)»*, **gris** *«Carga apagada»*, **ámbar** si falta un interruptor. Solo aparece si has elegido el interruptor del cargador en el editor. |
+| Muevo el deslizador o cambio la hora y no pasa nada | Es lo normal: hay que pulsar **Guardar cambios**. Hasta entonces es un borrador. |
+| Pulso «Guardar cambios» y sale un error | Revisa que los ayudantes existen y están elegidos en el editor visual. Los cambios siguen pendientes hasta que se guarden. |
 | La hora no se guarda | Comprueba que el ayudante de hora no tenga *Fecha* activada. |
 | En el editor no veo los campos de hora | Activa antes **«Mostrar bloque de parada a una hora»**: los campos aparecen al activarlo. |
 | La estimación “llegarías a ≈X %” no coincide | Es aproximada: supone intensidad constante, enchufando ahora y sin tener en cuenta la curva de carga del coche. |

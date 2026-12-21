@@ -48,6 +48,18 @@ class CalculadoraCargaEV extends HTMLElement {
     this._bloqueoHoraHasta = 0;
     this._bloqueoModoHasta = 0;
     this._errorHora = '';
+
+    // Borradores de la parada: no se guardan hasta pulsar "Guardar cambios".
+    this._tocadoParo = false;
+    this._errorParo = '';
+    this._horaBorrador = null;
+    this._modoBorrador = null;
+    this._pendParo = false;
+    this._pendHora = false;
+    this._pendModo = false;
+    this._guardando = false;
+    this._textoGuardado = '';
+    this._timerGuardado = null;
   }
 
   static getConfigElement() {
@@ -142,6 +154,7 @@ class CalculadoraCargaEV extends HTMLElement {
     const switches = this._obtenerInterruptoresCargador();
     if (switches.length === 0) {
       this._setText(e.estadoCarga, 'Modo simulación manual');
+      this._pintarBadgeCarga('sim');
       return;
     }
 
@@ -149,11 +162,22 @@ class CalculadoraCargaEV extends HTMLElement {
       const id = switches[0];
       const sw = states[id];
       let texto;
-      if (!sw) texto = `No existe ${id}`;
-      else if (sw.state === 'on') texto = 'Carga encendida';
-      else if (sw.state === 'off') texto = 'Carga apagada';
-      else texto = `Cargador: ${sw.state}`;
+      let clase;
+      if (!sw) {
+        texto = `No existe ${id}`;
+        clase = 'warn';
+      } else if (sw.state === 'on') {
+        texto = 'Carga encendida';
+        clase = 'on';
+      } else if (sw.state === 'off') {
+        texto = 'Carga apagada';
+        clase = 'off';
+      } else {
+        texto = `Cargador: ${sw.state}`;
+        clase = 'warn';
+      }
       this._setText(e.estadoCarga, texto);
+      this._pintarBadgeCarga(clase);
       return;
     }
 
@@ -188,6 +212,15 @@ class CalculadoraCargaEV extends HTMLElement {
     }
 
     this._setText(e.estadoCarga, texto);
+    this._pintarBadgeCarga(encendidos.length > 0 ? 'on' : avisosExtra.length === 0 ? 'off' : 'warn');
+  }
+
+  _pintarBadgeCarga(clase) {
+    const b = this._els && this._els.badgeCarga;
+    if (!b) return;
+    ['sim', 'on', 'off', 'warn'].forEach((c) => {
+      if (b.classList.contains(c) !== (c === clase)) b.classList.toggle(c, c === clase);
+    });
   }
 
   _numeroValido(estadoStr) {
@@ -212,6 +245,14 @@ class CalculadoraCargaEV extends HTMLElement {
     const mostrarParo = this._config.show_stop_control !== false;
     this._setHidden(e.seccionParo, !mostrarParo);
     this._setHidden(e.seccionHora, this._config.show_stop_time !== true);
+
+    // Panel del cargador: visible si hay algún bloque de parada o algún interruptor configurado.
+    const hayBloques = mostrarParo || this._config.show_stop_time === true;
+    const hayInterruptores = this._obtenerInterruptoresCargador().length > 0;
+    this._setHidden(e.panelParada, !(hayBloques || hayInterruptores));
+    this._setHidden(e.barraGuardar, !hayBloques);
+    this._setHidden(e.subPanelParada, !hayBloques);
+    this._setText(e.tituloPanelParada, hayBloques ? 'Cargador y parada automática' : 'Cargador');
 
     const minStop = Math.max(50, Math.min(95, Number(this._config.min_stop_soc) || 80));
     e.sliderParo.min = minStop;
@@ -741,6 +782,153 @@ class CalculadoraCargaEV extends HTMLElement {
           margin: 6px 0 2px 0;
         }
 
+        /* Paneles: parada automática (actúa sobre el cargador) y calculadora (solo simulación) */
+        .panel {
+          border-radius: 12px;
+          padding: 10px 12px 8px 12px;
+          margin-top: 10px;
+        }
+
+        .panel-parada {
+          background: color-mix(in srgb, var(--ev-sky) 6%, var(--ev-card));
+          border: 1px solid color-mix(in srgb, var(--ev-sky) 30%, transparent);
+          border-left: 4px solid var(--ev-sky);
+        }
+
+        .panel-calc {
+          border: 1px dashed var(--ev-line);
+          background: transparent;
+        }
+
+        .panel-head {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 8px;
+          margin-bottom: 8px;
+        }
+
+        .panel-sub {
+          font-size: 10px;
+          color: var(--ev-mute);
+          margin-top: 2px;
+        }
+
+        .panel-parada .section {
+          border-bottom: none;
+          padding-bottom: 4px;
+          margin-bottom: 6px;
+        }
+
+        .panel-parada .section + .section {
+          border-top: 1px solid var(--ev-line);
+          padding-top: 8px;
+        }
+
+        /* Estado del cargador, bien visible */
+        .badge-carga {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          max-width: 62%;
+          padding: 5px 11px;
+          border-radius: 9999px;
+          border: 1px solid transparent;
+          font-size: 12px;
+          font-weight: 800;
+          line-height: 1.2;
+          text-align: right;
+        }
+
+        .badge-carga .dot {
+          flex: none;
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          background: currentColor;
+        }
+
+        .badge-carga.sim,
+        .badge-carga.off {
+          color: var(--ev-mute);
+          background: var(--ev-inset);
+          border-color: var(--ev-line);
+        }
+
+        .badge-carga.on {
+          color: var(--ev-accent);
+          background: color-mix(in srgb, var(--ev-accent) 15%, transparent);
+          border-color: color-mix(in srgb, var(--ev-accent) 45%, transparent);
+        }
+
+        .badge-carga.on .dot {
+          box-shadow: 0 0 0 3px color-mix(in srgb, var(--ev-accent) 28%, transparent);
+        }
+
+        .badge-carga.warn {
+          color: var(--ev-warn);
+          background: color-mix(in srgb, #f59e0b 14%, transparent);
+          border-color: color-mix(in srgb, #f59e0b 40%, transparent);
+        }
+
+        /* Barra de guardar cambios */
+        .save-bar {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          margin-top: 8px;
+          padding-top: 8px;
+          border-top: 1px solid var(--ev-line);
+        }
+
+        .save-hint {
+          font-size: 11px;
+          font-weight: 600;
+          color: var(--ev-mute);
+        }
+
+        .save-bar.pendiente .save-hint {
+          color: var(--ev-warn);
+          font-weight: 800;
+        }
+
+        .save-actions {
+          display: flex;
+          gap: 6px;
+          margin-left: auto;
+        }
+
+        .btn-primary {
+          font: inherit;
+          font-size: 12px;
+          font-weight: 800;
+          color: #fff;
+          background: var(--ev-sky);
+          border: none;
+          border-radius: 9999px;
+          padding: 7px 14px;
+          cursor: pointer;
+        }
+
+        .btn-primary:disabled {
+          opacity: 0.4;
+          cursor: default;
+        }
+
+        .btn-ghost {
+          font: inherit;
+          font-size: 12px;
+          font-weight: 700;
+          color: var(--ev-mute);
+          background: transparent;
+          border: 1px solid var(--ev-line);
+          border-radius: 9999px;
+          padding: 6px 12px;
+          cursor: pointer;
+        }
+
         /* Bloque de precio abajo del todo */
         .price-wrap {
           border-top: 1px solid var(--ev-line);
@@ -752,12 +940,21 @@ class CalculadoraCargaEV extends HTMLElement {
       <ha-card>
         <div class="top-bar"></div>
 
+        <!-- PANEL 1: cargador y parada automática (actúa sobre el cargador) -->
+        <div id="panelParada" class="panel panel-parada">
+          <div class="panel-head">
+            <div class="col">
+              <span id="tituloPanelParada" class="label-upper">Cargador y parada automática</span>
+              <span id="subPanelParada" class="panel-sub">Estos ajustes sí cambian lo que hace el cargador</span>
+            </div>
+            <span id="badgeCarga" class="badge-carga sim"><span class="dot"></span><span id="estadoCarga">Leyendo cargador…</span></span>
+          </div>
+
         <!-- 1. Límite de parada opcional -->
         <div id="seccionParo" class="section ${ocultarParoClass}">
           <div class="row-top">
             <div class="col">
               <span class="label-upper">Parar la carga al llegar a</span>
-              <span id="estadoCarga" class="sub-status">Leyendo cargador…</span>
             </div>
             <div class="val-big sky">
               <span id="valParo">${minStop}</span><span class="unit-sm">%</span>
@@ -783,6 +980,24 @@ class CalculadoraCargaEV extends HTMLElement {
           <p id="msgHora" class="msg-mono"></p>
           <p id="notaHora" class="aviso hidden"></p>
         </div>
+
+          <div id="barraGuardar" class="save-bar">
+            <span id="textoGuardar" class="save-hint">Sin cambios pendientes</span>
+            <div class="save-actions">
+              <button id="btnDescartar" class="btn-ghost hidden" type="button">Descartar</button>
+              <button id="btnGuardar" class="btn-primary" type="button" disabled>Guardar cambios</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL 2: calculadora (solo simulación) -->
+        <div class="panel panel-calc">
+          <div class="panel-head">
+            <div class="col">
+              <span class="label-upper">Calculadora</span>
+              <span class="panel-sub">Solo simulación: no cambia nada en el cargador</span>
+            </div>
+          </div>
 
         <!-- 2. Batería actual -->
         <div class="section-tight">
@@ -905,6 +1120,7 @@ class CalculadoraCargaEV extends HTMLElement {
           </div>
           <input type="range" id="sliderPrecio" min="0" max="0.50" step="0.01" value="${Math.min(0.5, Math.max(0, precioIni))}">
         </div>
+        </div>
       </ha-card>
     `;
 
@@ -968,6 +1184,14 @@ class CalculadoraCargaEV extends HTMLElement {
       btnModoDia: $('btnModoDia'),
       msgHora: $('msgHora'),
       notaHora: $('notaHora'),
+      panelParada: $('panelParada'),
+      tituloPanelParada: $('tituloPanelParada'),
+      subPanelParada: $('subPanelParada'),
+      badgeCarga: $('badgeCarga'),
+      barraGuardar: $('barraGuardar'),
+      textoGuardar: $('textoGuardar'),
+      btnGuardar: $('btnGuardar'),
+      btnDescartar: $('btnDescartar'),
     };
   }
 
@@ -995,13 +1219,18 @@ class CalculadoraCargaEV extends HTMLElement {
     e.sliderAmperios.addEventListener('input', onAmp);
     e.sliderAmperios.addEventListener('change', onAmp);
 
+    // El deslizador de parada solo prepara el cambio: se guarda con "Guardar cambios".
     e.sliderParo.addEventListener('input', () => {
       this._arrastrandoParo = true;
+      this._tocadoParo = true;
+      this._errorParo = '';
       this._aplicarParoUI(parseInt(e.sliderParo.value, 10));
+      this._evaluarPendientes();
     });
     e.sliderParo.addEventListener('change', () => {
       this._arrastrandoParo = false;
-      this._guardarParoHA(parseInt(e.sliderParo.value, 10));
+      this._tocadoParo = true;
+      this._evaluarPendientes();
     });
 
     const onPrecioSlider = () => {
@@ -1050,7 +1279,7 @@ class CalculadoraCargaEV extends HTMLElement {
 
     e.btnReset.addEventListener('click', () => this._restablecerValores());
 
-    // Parada a una hora: la hora se guarda en el input_datetime y el modo en el input_select.
+    // Parada a una hora: la hora y el modo se preparan aquí y se guardan con "Guardar cambios".
     e.inputHoraParo.addEventListener('focus', () => {
       this._editandoHora = true;
     });
@@ -1059,11 +1288,13 @@ class CalculadoraCargaEV extends HTMLElement {
     });
     e.inputHoraParo.addEventListener('change', () => {
       this._editandoHora = false;
-      this._guardarHoraParoHA(e.inputHoraParo.value);
+      this._borradorHora(e.inputHoraParo.value);
     });
     [e.btnModoOff, e.btnModoUna, e.btnModoDia].forEach((btn) => {
-      btn.addEventListener('click', () => this._guardarModoHoraHA(btn.dataset.modo));
+      btn.addEventListener('click', () => this._borradorModo(btn.dataset.modo));
     });
+    e.btnGuardar.addEventListener('click', () => this._guardarCambios());
+    e.btnDescartar.addEventListener('click', () => this._descartarCambios());
 
     e.btnTabFin.addEventListener('click', () => this._cambiarTab('fin'));
     e.btnTabInicio.addEventListener('click', () => this._cambiarTab('inicio'));
@@ -1179,74 +1410,95 @@ class CalculadoraCargaEV extends HTMLElement {
     this._setHidden(e.notaParo, !texto);
   }
 
+  _textoLimite(valor) {
+    return valor >= 100 ? 'sin límite de parada (100%)' : `parará al ${valor}%`;
+  }
+
+  // Cada función de guardado devuelve una promesa con true (guardado) o false (error).
   _guardarParoHA(valor) {
     const e = this._els;
+    this._errorParo = '';
     if (!this._config.stop_soc_entity) {
-      this._setText(e.msgParo, 'Configura un input_number en el editor visual para guardar el límite.');
-      return;
+      this._errorParo = 'Configura un input_number en el editor visual para guardar el límite.';
+      this._setText(e.msgParo, this._errorParo);
+      return Promise.resolve(false);
     }
     if (!this._hass) {
-      this._setText(e.msgParo, 'Sin conexión con Home Assistant.');
-      return;
+      this._errorParo = 'Sin conexión con Home Assistant.';
+      this._setText(e.msgParo, this._errorParo);
+      return Promise.resolve(false);
     }
 
     const domain = this._config.stop_soc_entity.split('.')[0] || 'input_number';
     this._bloqueoParoHasta = Date.now() + 4000;
-    this._hass
+    return this._hass
       .callService(domain, 'set_value', {
         entity_id: this._config.stop_soc_entity,
         value: valor,
       })
       .then(() => {
         this._stopSocReal = valor;
-        this._setText(e.msgParo, `Guardado: parará al ${valor}%`);
+        this._tocadoParo = false;
+        this._setText(e.msgParo, `Guardado: ${this._textoLimite(valor)}`);
         this._actualizarNotaParo();
+        return true;
       })
       .catch((err) => {
         this._bloqueoParoHasta = 0;
-        this._setText(e.msgParo, `No se pudo guardar (${err?.message || 'error'})`);
+        this._errorParo = `No se pudo guardar (${err?.message || 'error'})`;
+        this._setText(e.msgParo, this._errorParo);
         this._actualizarNotaParo();
+        return false;
       });
   }
 
   /* ---------- Parada a una hora ---------- */
 
-  _guardarHoraParoHA(valor) {
-    if (!valor) return;
+  // Valida HH:MM y devuelve "HH:MM" normalizado, o null.
+  _normalizarHora(valor) {
+    if (!valor) return null;
     const match = String(valor).trim().match(/^(\d{1,2}):(\d{2})/);
     const horas = match ? Number(match[1]) : -1;
     const minutos = match ? Number(match[2]) : -1;
-    if (!match || horas < 0 || horas > 23 || minutos < 0 || minutos > 59) {
+    if (!match || horas < 0 || horas > 23 || minutos < 0 || minutos > 59) return null;
+    return `${this._dos(horas)}:${this._dos(minutos)}`;
+  }
+
+  _guardarHoraParoHA(valor) {
+    if (!valor) return Promise.resolve(false);
+    const hhmm = this._normalizarHora(valor);
+    if (!hhmm) {
       this._errorHora = 'Formato de hora no válido (usa HH:MM).';
       this._actualizarMsgHora();
-      return;
+      return Promise.resolve(false);
     }
-    const hhmm = `${this._dos(horas)}:${this._dos(minutos)}`;
-
     if (!this._config.stop_time_entity) {
       this._errorHora = 'Selecciona un input_datetime (solo hora) en el editor visual.';
       this._actualizarMsgHora();
-      return;
+      return Promise.resolve(false);
     }
     if (!this._hass) {
       this._errorHora = 'Sin conexión con Home Assistant.';
       this._actualizarMsgHora();
-      return;
+      return Promise.resolve(false);
     }
 
     this._bloqueoHoraHasta = Date.now() + 4000;
-    this._horaParo = hhmm;
-    this._errorHora = '';
-    this._actualizarMsgHora();
-    this._hass
+    return this._hass
       .callService('input_datetime', 'set_datetime', {
         entity_id: this._config.stop_time_entity,
         time: `${hhmm}:00`,
+      })
+      .then(() => {
+        this._horaParo = hhmm;
+        this._horaBorrador = null;
+        return true;
       })
       .catch((err) => {
         this._bloqueoHoraHasta = 0;
         this._errorHora = `No se pudo guardar la hora (${err?.message || 'error'})`;
         this._actualizarMsgHora();
+        return false;
       });
   }
 
@@ -1254,37 +1506,178 @@ class CalculadoraCargaEV extends HTMLElement {
     if (!this._config.stop_time_mode_entity) {
       this._errorHora = 'Selecciona un input_select en el editor visual para elegir "Una vez" o "Cada día".';
       this._actualizarMsgHora();
-      return;
+      return Promise.resolve(false);
     }
     if (!this._hass) {
       this._errorHora = 'Sin conexión con Home Assistant.';
       this._actualizarMsgHora();
-      return;
+      return Promise.resolve(false);
     }
 
     this._bloqueoModoHasta = Date.now() + 4000;
-    this._modoHora = modo;
-    this._errorHora = '';
-    this._pintarModoHora();
-    this._actualizarMsgHora();
-    this._hass
+    return this._hass
       .callService('input_select', 'select_option', {
         entity_id: this._config.stop_time_mode_entity,
         option: modo,
+      })
+      .then(() => {
+        this._modoHora = modo;
+        this._modoBorrador = null;
+        return true;
       })
       .catch((err) => {
         this._bloqueoModoHasta = 0;
         this._errorHora = `No se pudo cambiar el modo (${err?.message || 'error'})`;
         this._actualizarMsgHora();
+        return false;
       });
+  }
+
+  /* ---------- Cambios pendientes y botón "Guardar cambios" ---------- */
+
+  _borradorHora(valor) {
+    const hhmm = this._normalizarHora(valor);
+    if (!hhmm) {
+      if (valor) {
+        this._errorHora = 'Formato de hora no válido (usa HH:MM).';
+        this._actualizarMsgHora();
+      }
+      return;
+    }
+    this._errorHora = '';
+    this._horaBorrador = hhmm;
+    this._evaluarPendientes();
+  }
+
+  _borradorModo(modo) {
+    this._errorHora = '';
+    this._modoBorrador = modo;
+    this._pintarModoHora();
+    this._evaluarPendientes();
+  }
+
+  // Recalcula qué hay sin guardar (comparando con lo que hay guardado en Home Assistant).
+  _evaluarPendientes() {
+    const e = this._els;
+    if (!e || !e.sliderParo) return;
+    const mostrarParo = this._config.show_stop_control !== false;
+    const mostrarHora = this._config.show_stop_time === true;
+
+    let pendParo = false;
+    if (mostrarParo && this._tocadoParo) {
+      const minStop = parseInt(e.sliderParo.min, 10) || 80;
+      const valor = parseInt(e.sliderParo.value, 10);
+      const base = this._stopSocReal === null ? null : Math.max(minStop, Math.min(100, this._stopSocReal));
+      if (base !== null && valor === base) this._tocadoParo = false;
+      else pendParo = true;
+    }
+
+    if (this._horaBorrador !== null && this._horaBorrador === this._horaParo) this._horaBorrador = null;
+    if (this._modoBorrador !== null && this._modoBorrador === this._modoHora) this._modoBorrador = null;
+
+    this._pendParo = pendParo;
+    this._pendHora = mostrarHora && this._horaBorrador !== null;
+    this._pendModo = mostrarHora && this._modoBorrador !== null;
+
+    if (mostrarParo) {
+      if (pendParo) {
+        this._setText(
+          e.msgParo,
+          this._errorParo || `Sin guardar: ${this._textoLimite(parseInt(e.sliderParo.value, 10))}`
+        );
+      } else if (e.msgParo.textContent.startsWith('Sin guardar')) {
+        this._setText(e.msgParo, '');
+      }
+    }
+
+    this._actualizarBarraGuardar();
+    this._actualizarMsgHora();
+  }
+
+  _hayPendientes() {
+    return this._pendParo || this._pendHora || this._pendModo;
+  }
+
+  _actualizarBarraGuardar() {
+    const e = this._els;
+    if (!e || !e.btnGuardar) return;
+    const pend = this._hayPendientes();
+    e.btnGuardar.disabled = !pend || this._guardando;
+    this._setHidden(e.btnDescartar, !pend || this._guardando);
+
+    let texto;
+    if (this._guardando) texto = 'Guardando…';
+    else if (pend) texto = 'Hay cambios sin guardar';
+    else texto = this._textoGuardado || 'Sin cambios pendientes';
+    this._setText(e.textoGuardar, texto);
+
+    if (e.barraGuardar.classList.contains('pendiente') !== pend) {
+      e.barraGuardar.classList.toggle('pendiente', pend);
+    }
+  }
+
+  _mostrarGuardado() {
+    this._textoGuardado = 'Cambios guardados ✓';
+    this._actualizarBarraGuardar();
+    if (this._timerGuardado) clearTimeout(this._timerGuardado);
+    this._timerGuardado = setTimeout(() => {
+      this._textoGuardado = '';
+      this._timerGuardado = null;
+      this._actualizarBarraGuardar();
+    }, 3000);
+  }
+
+  async _guardarCambios() {
+    const e = this._els;
+    if (!e || this._guardando || !this._hayPendientes()) return;
+
+    const hacerParo = this._pendParo;
+    const hacerHora = this._pendHora;
+    const hacerModo = this._pendModo;
+    const valorParo = parseInt(e.sliderParo.value, 10);
+
+    this._guardando = true;
+    this._errorHora = '';
+    this._textoGuardado = '';
+    this._actualizarBarraGuardar();
+
+    let ok = true;
+    if (hacerParo) ok = (await this._guardarParoHA(valorParo)) && ok;
+    if (hacerHora) ok = (await this._guardarHoraParoHA(this._horaBorrador)) && ok;
+    if (hacerModo) ok = (await this._guardarModoHoraHA(this._modoBorrador)) && ok;
+
+    this._guardando = false;
+    this._evaluarPendientes();
+    if (ok) this._mostrarGuardado();
+  }
+
+  // Vuelve a los valores que hay guardados en Home Assistant.
+  _descartarCambios() {
+    const e = this._els;
+    if (!e) return;
+    this._arrastrandoParo = false;
+    this._tocadoParo = false;
+    this._errorParo = '';
+    this._horaBorrador = null;
+    this._modoBorrador = null;
+    this._errorHora = '';
+    this._primeraLecturaParo = true;
+    this._bloqueoParoHasta = 0;
+    this._bloqueoHoraHasta = 0;
+    this._bloqueoModoHasta = 0;
+    if (this._horaParo) e.inputHoraParo.value = this._horaParo;
+    this._actualizarDesdeHass();
+    this._pintarModoHora();
+    this._evaluarPendientes();
   }
 
   _pintarModoHora() {
     const e = this._els;
     if (!e || !e.btnModoOff) return;
-    e.btnModoOff.classList.toggle('activa', this._modoHora === 'Desactivada');
-    e.btnModoUna.classList.toggle('activa', this._modoHora === 'Una vez');
-    e.btnModoDia.classList.toggle('activa', this._modoHora === 'Cada día');
+    const modo = this._modoBorrador !== null ? this._modoBorrador : this._modoHora;
+    e.btnModoOff.classList.toggle('activa', modo === 'Desactivada');
+    e.btnModoUna.classList.toggle('activa', modo === 'Una vez');
+    e.btnModoDia.classList.toggle('activa', modo === 'Cada día');
   }
 
   // Próxima vez que se alcanza HH:MM (hoy si aún no ha pasado, si no mañana).
@@ -1303,6 +1696,8 @@ class CalculadoraCargaEV extends HTMLElement {
 
     let textoMsg = '';
     let textoNota = '';
+    const horaEf = this._horaBorrador !== null ? this._horaBorrador : this._horaParo;
+    const modoEf = this._modoBorrador !== null ? this._modoBorrador : this._modoHora;
 
     if (this._errorHora) {
       textoMsg = this._errorHora;
@@ -1310,18 +1705,18 @@ class CalculadoraCargaEV extends HTMLElement {
       textoMsg = 'Selecciona un input_datetime (solo hora) en el editor visual.';
     } else if (!this._config.stop_time_mode_entity) {
       textoMsg = 'Selecciona un input_select en el editor visual para elegir "Una vez" o "Cada día".';
-    } else if (!this._horaParo) {
+    } else if (!horaEf) {
       textoMsg = `No leo ${this._config.stop_time_entity}. ¿Está creado y es solo de hora?`;
-    } else if (!this._modoHora) {
+    } else if (!modoEf) {
       textoMsg = `No leo un modo válido en ${this._config.stop_time_mode_entity}. Sus opciones deben ser: Desactivada, Una vez, Cada día.`;
-    } else if (this._modoHora === 'Desactivada') {
+    } else if (modoEf === 'Desactivada') {
       textoMsg = 'La carga no se parará por hora.';
     } else {
-      const { fecha, hoy } = this._proximaParada(this._horaParo);
+      const { fecha, hoy } = this._proximaParada(horaEf);
       textoMsg =
-        this._modoHora === 'Una vez'
-          ? `Parará ${hoy ? 'hoy' : 'mañana'} a las ${this._horaParo} y después se desactivará.`
-          : `Parará todos los días a las ${this._horaParo}.`;
+        modoEf === 'Una vez'
+          ? `Parará ${hoy ? 'hoy' : 'mañana'} a las ${horaEf} y después se desactivará.`
+          : `Parará todos los días a las ${horaEf}.`;
 
       // Estimación: batería a la que llegarías a esa hora si enchufaras ahora.
       const cap = Number(this._config.battery_capacity) || 60.0;
@@ -1340,6 +1735,10 @@ class CalculadoraCargaEV extends HTMLElement {
           textoNota = `A esa hora no habrá llegado al objetivo del ${obj}%.`;
         }
       }
+    }
+
+    if ((this._pendHora || this._pendModo) && (textoMsg.startsWith('Parará') || textoMsg.startsWith('La carga no'))) {
+      textoMsg = `Sin guardar · ${textoMsg}`;
     }
 
     this._setText(e.msgHora, textoMsg);
@@ -1411,7 +1810,7 @@ class CalculadoraCargaEV extends HTMLElement {
       if (!this._config.stop_soc_entity) {
         this._stopSocReal = null;
         this._setText(e.msgParo, 'Selecciona un input_number en el editor visual para automatizar el paro.');
-      } else if (!this._arrastrandoParo && Date.now() >= this._bloqueoParoHasta) {
+      } else if (Date.now() >= this._bloqueoParoHasta) {
         const objEnt = states[this._config.stop_soc_entity];
         const objVal = objEnt ? this._numeroValido(objEnt.state) : null;
         if (objVal === null) {
@@ -1422,10 +1821,13 @@ class CalculadoraCargaEV extends HTMLElement {
           const rawRound = Math.round(objVal);
           this._stopSocReal = rawRound;
           const n = Math.max(minStop, Math.min(100, rawRound));
-          if (this._primeraLecturaParo || String(n) !== e.sliderParo.value) {
-            this._aplicarParoUI(n);
+          // Si hay un cambio sin guardar o se está arrastrando, no se pisa el deslizador.
+          if (!this._arrastrandoParo && !this._tocadoParo) {
+            if (this._primeraLecturaParo || String(n) !== e.sliderParo.value) {
+              this._aplicarParoUI(n);
+            }
+            this._primeraLecturaParo = false;
           }
-          this._primeraLecturaParo = false;
           if (e.msgParo.textContent.startsWith('No leo') || e.msgParo.textContent.startsWith('Selecciona')) {
             this._setText(e.msgParo, '');
           }
@@ -1437,13 +1839,16 @@ class CalculadoraCargaEV extends HTMLElement {
 
     // 6. Parada a una hora (input_datetime + input_select)
     if (mostrarHora) {
-      if (this._config.stop_time_entity && !this._editandoHora && Date.now() >= this._bloqueoHoraHasta) {
+      if (this._config.stop_time_entity && Date.now() >= this._bloqueoHoraHasta) {
         const ent = states[this._config.stop_time_entity];
         const m = ent && typeof ent.state === 'string' ? ent.state.match(/^(\d{1,2}):(\d{2})/) : null;
         if (m) {
           const hh = `${this._dos(m[1])}:${m[2]}`;
           this._horaParo = hh;
-          if (e.inputHoraParo.value !== hh) e.inputHoraParo.value = hh;
+          // Si hay un cambio sin guardar o se está editando, no se pisa el campo.
+          if (!this._editandoHora && this._horaBorrador === null && e.inputHoraParo.value !== hh) {
+            e.inputHoraParo.value = hh;
+          }
         } else {
           this._horaParo = '';
         }
@@ -1458,6 +1863,8 @@ class CalculadoraCargaEV extends HTMLElement {
 
       this._actualizarMsgHora();
     }
+
+    this._evaluarPendientes();
   }
 
   _calcularTodo() {
